@@ -107,6 +107,10 @@ metrics-address = "{{ .JSONRPC.MetricsAddress }}"
 # Upgrade height for fix of revert gas refund logic when transaction reverted.
 fix-revert-gas-refund-height = {{ .JSONRPC.FixRevertGasRefundHeight }}
 
+# Allow trace queries to evaluate custom JavaScript tracer code. Should not be enabled on nodes that
+# serve untrusted trace requests.
+enable-custom-js-tracers = {{ .JSONRPC.EnableCustomJSTracers }}
+
 ###############################################################################
 ###                             TLS Configuration                           ###
 ###############################################################################

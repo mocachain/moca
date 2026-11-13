@@ -559,6 +559,7 @@ func NewEvmos(
 		// is being developed.
 		tracer, app.GetSubspace(evmtypes.ModuleName),
 	)
+	app.EvmKeeper.SetEnableCustomJSTracers(cast.ToBool(appOpts.Get(srvflags.JSONRPCEnableCustomJSTracers)))
 
 	// Create IBC Keeper
 	app.IBCKeeper = ibckeeper.NewKeeper(

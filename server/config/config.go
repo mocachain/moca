@@ -54,6 +54,9 @@ const (
 	// DefaultFixRevertGasRefundHeight is the default height at which to overwrite gas refund
 	DefaultFixRevertGasRefundHeight = 0
 
+	// DefaultEnableCustomJSTracers toggles whether trace queries accept custom JavaScript tracer code
+	DefaultEnableCustomJSTracers = false
+
 	// DefaultMaxTxGasWanted is the default gas wanted for each eth tx returned in ante handler in check tx mode
 	DefaultMaxTxGasWanted = 0
 
@@ -192,6 +195,9 @@ type JSONRPCConfig struct {
 	MetricsAddress string `mapstructure:"metrics-address"`
 	// FixRevertGasRefundHeight defines the upgrade height for fix of revert gas refund logic when transaction reverted
 	FixRevertGasRefundHeight int64 `mapstructure:"fix-revert-gas-refund-height"`
+	// EnableCustomJSTracers allows trace queries to evaluate caller-supplied JavaScript tracer code.
+	// SHOULD NOT be used on nodes that serve untrusted trace requests
+	EnableCustomJSTracers bool `mapstructure:"enable-custom-js-tracers"`
 }
 
 // TLSConfig defines the certificate and matching private key for the server.
@@ -356,6 +362,7 @@ func DefaultJSONRPCConfig() *JSONRPCConfig {
 		EnableIndexer:            false,
 		MetricsAddress:           DefaultJSONRPCMetricsAddress,
 		FixRevertGasRefundHeight: DefaultFixRevertGasRefundHeight,
+		EnableCustomJSTracers:    DefaultEnableCustomJSTracers,
 	}
 }
 
@@ -515,6 +522,7 @@ func GetConfig(v *viper.Viper) (AppConfig, error) {
 			AllowUnprotectedTxs:      v.GetBool("json-rpc.allow-unprotected-txs"),
 			MetricsAddress:           v.GetString("json-rpc.metrics-address"),
 			FixRevertGasRefundHeight: v.GetInt64("json-rpc.fix-revert-gas-refund-height"),
+			EnableCustomJSTracers:    v.GetBool("json-rpc.enable-custom-js-tracers"),
 		},
 		TLS: TLSConfig{
 			CertificatePath: v.GetString("tls.certificate-path"),

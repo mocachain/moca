@@ -68,6 +68,10 @@ type Keeper struct {
 	// Tracer used to collect execution traces from the EVM transaction execution
 	tracer string
 
+	// enableCustomJSTracers allows trace queries to evaluate caller-supplied JavaScript tracer code.
+	// Node-local: it never affects the state machine.
+	enableCustomJSTracers bool
+
 	// EVM Hooks for tx post-processing
 	hooks types.EvmHooks
 	// Legacy subspace
@@ -248,6 +252,13 @@ func (k *Keeper) SetHooks(eh types.EvmHooks) *Keeper {
 	}
 
 	k.hooks = eh
+	return k
+}
+
+// SetEnableCustomJSTracers sets whether trace queries may evaluate caller-supplied JavaScript tracer code.
+// It is disabled by default and should only be enabled on nodes that do not serve untrusted trace requests.
+func (k *Keeper) SetEnableCustomJSTracers(enable bool) *Keeper {
+	k.enableCustomJSTracers = enable
 	return k
 }
 

@@ -45,6 +45,7 @@ Ref: https://keepachangelog.com/en/1.0.0/
 
 ### Improvements
 
+- (x/evm) Sync trace queries with upstream cosmos/evm v0.6.6; adds the `json-rpc.enable-custom-js-tracers` option (default `false`).
 - (rpc) Sync `eth_getProof` with upstream cosmos/evm v0.6.6.
 - (rpc) Sync `eth_feeHistory` with upstream cosmos/evm v0.6.6.
 - (ci) [#619](https://github.com/mocachain/moca/pull/619) Run the kind e2e matrix on pull requests to `release/v1.4.x` (it was still gated on `release/1.3.x`), point its governance and comprehensive upgrade jobs at `v1.4.3` to `v1.5.0`, and drop its hardfork job, which on this branch swaps binaries without applying an upgrade.
