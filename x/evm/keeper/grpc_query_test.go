@@ -1157,6 +1157,28 @@ func (suite *KeeperTestSuite) TestTraceBlock() {
 // custom JavaScript tracers are disabled (the default).
 var jsTracerDisabledResponse = "[{\"error\":\"rpc error: code = Internal desc = " + keeper.ErrCustomJSTracerDisabled.Error() + "\"}]"
 
+func (suite *KeeperTestSuite) TestEthCallLogLimit() {
+	suite.SetupTest()
+	suite.Require().NoError(suite.app.EvmKeeper.SetParams(suite.ctx, types.DefaultParams()))
+
+	// creation code emitting five 1 MiB LOG0 records, then STOP: 5 x (PUSH3 0x100000, PUSH1 0, LOG0), STOP
+	var code hexutil.Bytes
+	for i := 0; i < 5; i++ {
+		code = append(code, 0x62, 0x10, 0x00, 0x00, 0x60, 0x00, 0xa0)
+	}
+	code = append(code, 0x00)
+
+	gas := hexutil.Uint64(100_000_000)
+	args, err := json.Marshal(&types.TransactionArgs{From: &suite.address, Data: &code, Gas: &gas})
+	suite.Require().NoError(err)
+
+	res, err := suite.queryClient.EthCall(sdk.WrapSDKContext(suite.ctx), &types.EthCallRequest{Args: args, GasCap: uint64(gas)})
+	suite.Require().NoError(err)
+	suite.Require().Contains(res.VmError, "max log data size per transaction")
+	suite.Require().Empty(res.Logs)
+	suite.Require().Equal(uint64(gas), res.GasUsed)
+}
+
 func (suite *KeeperTestSuite) TestTraceCall() {
 	jsTracer := "{data: [], fault: function(log) {}, step: function(log) {}, result: function() { return this.data; }}"
 	to := utiltx.GenerateAddress()
