@@ -45,6 +45,7 @@ Ref: https://keepachangelog.com/en/1.0.0/
 
 ### Improvements
 
+- (rpc) Sync `eth_getProof` with upstream cosmos/evm v0.6.6.
 - (rpc) Sync `eth_feeHistory` with upstream cosmos/evm v0.6.6.
 - (ci) [#619](https://github.com/mocachain/moca/pull/619) Run the kind e2e matrix on pull requests to `release/v1.4.x` (it was still gated on `release/1.3.x`), point its governance and comprehensive upgrade jobs at `v1.4.3` to `v1.5.0`, and drop its hardfork job, which on this branch swaps binaries without applying an upgrade.
 - (build) [#616](https://github.com/mocachain/moca/pull/616) Bump the Go toolchain to 1.26.11 (Go 1.26.11 carries security fixes to cgo, the go command, the compiler, the linker and `net/http`) across the `go.mod` `toolchain` directive (the `go` directive stays `go 1.23.6`), the build/goreleaser/e2e Dockerfiles, `.tool-versions` and the CI workflow `go-version` pins. The build and `e2e/kind` Dockerfiles move from `bookworm` to `trixie` images (`golang:1.26.11-trixie`, `debian:trixie-slim`), matching `Dockerfile.goreleaser` since #579. goreleaser-cross has no `v1.26.11` image yet, so the release targets keep `goreleaser-cross:v1.26.10` and set `GOTOOLCHAIN=go1.26.11` inside it. Backport of #614.
