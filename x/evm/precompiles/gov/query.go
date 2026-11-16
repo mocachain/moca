@@ -269,7 +269,9 @@ func (c *Contract) TallyResult(ctx sdk.Context, _ *vm.EVM, contract *vm.Contract
 		ProposalId: args.ProposalId,
 	}
 
-	res, err := c.queryServer.TallyResult(ctx, msg)
+	// the SDK query finalizes an active proposal by deleting its votes, so run it on a cache that is dropped
+	queryCtx, _ := ctx.CacheContext()
+	res, err := c.queryServer.TallyResult(queryCtx, msg)
 	if err != nil {
 		return nil, err
 	}
