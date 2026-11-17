@@ -33,6 +33,7 @@ import (
 type AccountKeeper interface {
 	NewAccountWithAddress(ctx context.Context, addr sdk.AccAddress) sdk.AccountI
 	GetModuleAddress(moduleName string) sdk.AccAddress
+	GetModulePermissions() map[string]authtypes.PermissionsForAddress
 	GetAllAccounts(ctx context.Context) (accounts []sdk.AccountI)
 	IterateAccounts(ctx context.Context, cb func(account sdk.AccountI) bool)
 	GetSequence(context.Context, sdk.AccAddress) (uint64, error)

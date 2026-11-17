@@ -25,6 +25,7 @@ import (
 	"cosmossdk.io/store/prefix"
 	storetypes "cosmossdk.io/store/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	errortypes "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/ethereum/go-ethereum/common"
 	evmostypes "github.com/evmos/evmos/v12/types"
 	"github.com/evmos/evmos/v12/x/evm/statedb"
@@ -85,6 +86,22 @@ func (k *Keeper) ForEachStorage(ctx sdk.Context, addr common.Address, cb func(ke
 	}
 }
 
+// isModuleAddress reports whether addr is reserved for a module account: its name is in the module permission
+// table (x/auth creates module accounts lazily, so there may be no stored account yet) or the stored account is
+// a module account.
+func (k *Keeper) isModuleAddress(ctx sdk.Context, addr sdk.AccAddress) bool {
+	for _, perms := range k.accountKeeper.GetModulePermissions() {
+		if perms.GetAddress().Equals(addr) {
+			return true
+		}
+	}
+	if acct := k.accountKeeper.GetAccount(ctx, addr); acct != nil {
+		_, isModule := acct.(sdk.ModuleAccountI)
+		return isModule
+	}
+	return false
+}
+
 // SetBalance update account's balance, compare with current balance first, then decide to mint or burn.
 func (k *Keeper) SetBalance(ctx sdk.Context, addr common.Address, amount *big.Int) error {
 	cosmosAddr := sdk.AccAddress(addr.Bytes())
@@ -93,6 +110,9 @@ func (k *Keeper) SetBalance(ctx sdk.Context, addr common.Address, amount *big.In
 	coin := k.bankKeeper.GetBalance(ctx, cosmosAddr, params.EvmDenom)
 	balance := coin.Amount.BigInt()
 	delta := new(big.Int).Sub(amount, balance)
+	if delta.Sign() != 0 && k.isModuleAddress(ctx, cosmosAddr) {
+		return errorsmod.Wrapf(errortypes.ErrUnauthorized, "%s is not allowed to receive funds", cosmosAddr)
+	}
 	switch delta.Sign() {
 	case 1:
 		// mint
@@ -123,6 +143,15 @@ func (k *Keeper) SetAccount(ctx sdk.Context, addr common.Address, account stated
 	// update account
 	cosmosAddr := sdk.AccAddress(addr.Bytes())
 	acct := k.accountKeeper.GetAccount(ctx, cosmosAddr)
+
+	// an address reserved for a module can only be updated through its own module account: the EVM may neither
+	// create an account there nor replace it with another type
+	if k.isModuleAddress(ctx, cosmosAddr) {
+		if _, isModule := acct.(sdk.ModuleAccountI); !isModule {
+			return errorsmod.Wrapf(errortypes.ErrUnauthorized, "%s is not allowed to receive funds", cosmosAddr)
+		}
+	}
+
 	if acct == nil {
 		acct = k.accountKeeper.NewAccountWithAddress(ctx, cosmosAddr)
 	}
