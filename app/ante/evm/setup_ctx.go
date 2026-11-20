@@ -204,5 +204,13 @@ func (vbd EthValidateBasicDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simu
 		return ctx, errorsmod.Wrapf(errortypes.ErrInvalidRequest, "invalid AuthInfo Fee GasLimit (%d != %d)", authInfo.Fee.GasLimit, txGasLimit)
 	}
 
+	// The tx bytes must be exactly the envelope the signed messages determine. This is enforced when a tx is
+	// admitted only, so that block execution is unchanged.
+	if ctx.IsCheckTx() && !simulate && len(ctx.TxBytes()) > 0 {
+		if err := ValidateTxEncoding(protoTx.GetMsgs(), evmDenom, ctx.TxBytes()); err != nil {
+			return ctx, err
+		}
+	}
+
 	return next(ctx, tx, simulate)
 }

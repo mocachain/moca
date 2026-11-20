@@ -45,6 +45,7 @@ Ref: https://keepachangelog.com/en/1.0.0/
 
 ### Improvements
 
+- (app/ante) Sync EVM tx envelope validation with upstream cosmos/evm v0.6.6; enforced at admission only.
 - (x/evm) Sync trace queries with upstream cosmos/evm v0.6.6; adds the `json-rpc.enable-custom-js-tracers` option (default `false`).
 - (rpc) Sync `eth_getProof` with upstream cosmos/evm v0.6.6.
 - (rpc) Sync `eth_feeHistory` with upstream cosmos/evm v0.6.6.
