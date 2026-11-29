@@ -55,6 +55,10 @@ Ref: https://keepachangelog.com/en/1.0.0/
 - (docker) [#546](https://github.com/mocachain/moca/pull/546) Build the release images on `golang:1.23.6-bookworm`; the bullseye security archive no longer serves the packages the image installs.
 - (docs) [#66](https://github.com/mocachain/moca/pull/66) Update RELEASE_GUIDE.md security notes for GITHUB_TOKEN
 
+### Client Breaking
+
+- (rpc) Serve the Go runtime profiling methods only when `json-rpc.api` lists the new `profile` entry: `blockProfile`, `cpuProfile`, `goTrace`, `startCPUProfile`, `stopCPUProfile`, `startGoTrace`, `stopGoTrace`, `writeBlockProfile`, `writeMemProfile`, `mutexProfile`, `writeMutexProfile`, `setBlockProfileRate`, `setMutexProfileFraction`, `setGCPercent`, `freeOSMemory`, `stacks`, `memStats` and `gcStats`. They keep their `debug_` names. On its own, `debug` now serves only the tracing and block inspection methods (`traceTransaction`, `traceBlockByNumber`, `traceBlockByHash`, `traceCall`, `getHeaderRlp`, `getBlockRlp`, `printBlock`, `seedHash`, `intermediateRoots`).
+
 ### State Machine Breaking
 
 - (x/evm) Sync precompile input parsing with upstream cosmos/evm v0.6.6.

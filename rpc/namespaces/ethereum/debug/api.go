@@ -53,12 +53,11 @@ type HandlerT struct {
 	traceFile     io.WriteCloser
 }
 
-// API is the collection of tracing APIs exposed over the private debugging endpoint.
+// API is the collection of tracing and block inspection methods served under the
+// debug namespace when json-rpc.api lists debug.
 type API struct {
-	ctx     *server.Context
 	logger  log.Logger
 	backend backend.EVMBackend
-	handler *HandlerT
 }
 
 // NewAPI creates a new API definition for the tracing methods of the Ethereum service.
@@ -67,9 +66,24 @@ func NewAPI(
 	backend backend.EVMBackend,
 ) *API {
 	return &API{
-		ctx:     ctx,
 		logger:  ctx.Logger.With("module", "debug"),
 		backend: backend,
+	}
+}
+
+// ProfileAPI is the collection of Go runtime profiling and tuning methods. They are
+// also served under the debug namespace, but only when json-rpc.api lists profile.
+type ProfileAPI struct {
+	ctx     *server.Context
+	logger  log.Logger
+	handler *HandlerT
+}
+
+// NewProfileAPI creates a new API definition for the Go runtime profiling methods.
+func NewProfileAPI(ctx *server.Context) *ProfileAPI {
+	return &ProfileAPI{
+		ctx:     ctx,
+		logger:  ctx.Logger.With("module", "debug"),
 		handler: new(HandlerT),
 	}
 }
@@ -131,7 +145,7 @@ func (a *API) TraceCall(
 // BlockProfile turns on goroutine profiling for nsec seconds and writes profile data to
 // file. It uses a profile rate of 1 for most accurate information. If a different rate is
 // desired, set the rate and write the profile manually.
-func (a *API) BlockProfile(file string, nsec uint) error {
+func (a *ProfileAPI) BlockProfile(file string, nsec uint) error {
 	a.logger.Debug("debug_blockProfile", "file", file, "nsec", nsec)
 	runtime.SetBlockProfileRate(1)
 	defer runtime.SetBlockProfileRate(0)
@@ -142,7 +156,7 @@ func (a *API) BlockProfile(file string, nsec uint) error {
 
 // CpuProfile turns on CPU profiling for nsec seconds and writes
 // profile data to file.
-func (a *API) CpuProfile(file string, nsec uint) error { //nolint: golint, stylecheck, revive
+func (a *ProfileAPI) CpuProfile(file string, nsec uint) error { //nolint: golint, stylecheck, revive
 	a.logger.Debug("debug_cpuProfile", "file", file, "nsec", nsec)
 	if err := a.StartCPUProfile(file); err != nil {
 		return err
@@ -152,7 +166,7 @@ func (a *API) CpuProfile(file string, nsec uint) error { //nolint: golint, style
 }
 
 // GcStats returns GC statistics.
-func (a *API) GcStats() *debug.GCStats {
+func (a *ProfileAPI) GcStats() *debug.GCStats {
 	a.logger.Debug("debug_gcStats")
 	s := new(debug.GCStats)
 	debug.ReadGCStats(s)
@@ -161,7 +175,7 @@ func (a *API) GcStats() *debug.GCStats {
 
 // GoTrace turns on tracing for nsec seconds and writes
 // trace data to file.
-func (a *API) GoTrace(file string, nsec uint) error {
+func (a *ProfileAPI) GoTrace(file string, nsec uint) error {
 	a.logger.Debug("debug_goTrace", "file", file, "nsec", nsec)
 	if err := a.StartGoTrace(file); err != nil {
 		return err
@@ -171,7 +185,7 @@ func (a *API) GoTrace(file string, nsec uint) error {
 }
 
 // MemStats returns detailed runtime memory statistics.
-func (a *API) MemStats() *runtime.MemStats {
+func (a *ProfileAPI) MemStats() *runtime.MemStats {
 	a.logger.Debug("debug_memStats")
 	s := new(runtime.MemStats)
 	runtime.ReadMemStats(s)
@@ -180,13 +194,13 @@ func (a *API) MemStats() *runtime.MemStats {
 
 // SetBlockProfileRate sets the rate of goroutine block profile data collection.
 // rate 0 disables block profiling.
-func (a *API) SetBlockProfileRate(rate int) {
+func (a *ProfileAPI) SetBlockProfileRate(rate int) {
 	a.logger.Debug("debug_setBlockProfileRate", "rate", rate)
 	runtime.SetBlockProfileRate(rate)
 }
 
 // Stacks returns a printed representation of the stacks of all goroutines.
-func (a *API) Stacks() string {
+func (a *ProfileAPI) Stacks() string {
 	a.logger.Debug("debug_stacks")
 	buf := new(bytes.Buffer)
 	err := pprof.Lookup("goroutine").WriteTo(buf, 2)
@@ -197,7 +211,7 @@ func (a *API) Stacks() string {
 }
 
 // StartCPUProfile turns on CPU profiling, writing to the given file.
-func (a *API) StartCPUProfile(file string) error {
+func (a *ProfileAPI) StartCPUProfile(file string) error {
 	a.logger.Debug("debug_startCPUProfile", "file", file)
 	a.handler.mu.Lock()
 	defer a.handler.mu.Unlock()
@@ -237,7 +251,7 @@ func (a *API) StartCPUProfile(file string) error {
 }
 
 // StopCPUProfile stops an ongoing CPU profile.
-func (a *API) StopCPUProfile() error {
+func (a *ProfileAPI) StopCPUProfile() error {
 	a.logger.Debug("debug_stopCPUProfile")
 	a.handler.mu.Lock()
 	defer a.handler.mu.Unlock()
@@ -263,7 +277,7 @@ func (a *API) StopCPUProfile() error {
 }
 
 // WriteBlockProfile writes a goroutine blocking profile to the given file.
-func (a *API) WriteBlockProfile(file string) error {
+func (a *ProfileAPI) WriteBlockProfile(file string) error {
 	a.logger.Debug("debug_writeBlockProfile", "file", file)
 	return writeProfile("block", file, a.logger)
 }
@@ -271,7 +285,7 @@ func (a *API) WriteBlockProfile(file string) error {
 // WriteMemProfile writes an allocation profile to the given file.
 // Note that the profiling rate cannot be set through the API,
 // it must be set on the command line.
-func (a *API) WriteMemProfile(file string) error {
+func (a *ProfileAPI) WriteMemProfile(file string) error {
 	a.logger.Debug("debug_writeMemProfile", "file", file)
 	return writeProfile("heap", file, a.logger)
 }
@@ -279,7 +293,7 @@ func (a *API) WriteMemProfile(file string) error {
 // MutexProfile turns on mutex profiling for nsec seconds and writes profile data to file.
 // It uses a profile rate of 1 for most accurate information. If a different rate is
 // desired, set the rate and write the profile manually.
-func (a *API) MutexProfile(file string, nsec uint) error {
+func (a *ProfileAPI) MutexProfile(file string, nsec uint) error {
 	a.logger.Debug("debug_mutexProfile", "file", file, "nsec", nsec)
 	runtime.SetMutexProfileFraction(1)
 	time.Sleep(time.Duration(nsec) * time.Second)
@@ -288,26 +302,26 @@ func (a *API) MutexProfile(file string, nsec uint) error {
 }
 
 // SetMutexProfileFraction sets the rate of mutex profiling.
-func (a *API) SetMutexProfileFraction(rate int) {
+func (a *ProfileAPI) SetMutexProfileFraction(rate int) {
 	a.logger.Debug("debug_setMutexProfileFraction", "rate", rate)
 	runtime.SetMutexProfileFraction(rate)
 }
 
 // WriteMutexProfile writes a goroutine blocking profile to the given file.
-func (a *API) WriteMutexProfile(file string) error {
+func (a *ProfileAPI) WriteMutexProfile(file string) error {
 	a.logger.Debug("debug_writeMutexProfile", "file", file)
 	return writeProfile("mutex", file, a.logger)
 }
 
 // FreeOSMemory forces a garbage collection.
-func (a *API) FreeOSMemory() {
+func (a *ProfileAPI) FreeOSMemory() {
 	a.logger.Debug("debug_freeOSMemory")
 	debug.FreeOSMemory()
 }
 
 // SetGCPercent sets the garbage collection target percentage. It returns the previous
 // setting. A negative value disables GC.
-func (a *API) SetGCPercent(v int) int {
+func (a *ProfileAPI) SetGCPercent(v int) int {
 	a.logger.Debug("debug_setGCPercent", "percent", v)
 	return debug.SetGCPercent(v)
 }

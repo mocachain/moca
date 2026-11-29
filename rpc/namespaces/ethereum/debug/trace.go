@@ -28,7 +28,7 @@ import (
 )
 
 // StartGoTrace turns on tracing, writing to the given file.
-func (a *API) StartGoTrace(file string) error {
+func (a *ProfileAPI) StartGoTrace(file string) error {
 	a.logger.Debug("debug_startGoTrace", "file", file)
 	a.handler.mu.Lock()
 	defer a.handler.mu.Unlock()
@@ -63,7 +63,7 @@ func (a *API) StartGoTrace(file string) error {
 }
 
 // StopGoTrace stops an ongoing trace.
-func (a *API) StopGoTrace() error {
+func (a *ProfileAPI) StopGoTrace() error {
 	a.logger.Debug("debug_stopGoTrace")
 	a.handler.mu.Lock()
 	defer a.handler.mu.Unlock()

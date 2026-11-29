@@ -53,6 +53,10 @@ const (
 	DebugNamespace    = "debug"
 	MinerNamespace    = "miner"
 
+	// ProfileAPIs is the json-rpc.api entry that adds the Go runtime profiling
+	// methods to the debug namespace. It is not a namespace of its own.
+	ProfileAPIs = "profile"
+
 	apiVersion = "1.0"
 )
 
@@ -151,6 +155,18 @@ func init() {
 					Version:   apiVersion,
 					Service:   debug.NewAPI(ctx, evmBackend),
 					Public:    true,
+				},
+			}
+		},
+		ProfileAPIs: func(ctx *server.Context, _ client.Context, _ *rpcclient.WSClient, _ bool, _ types.EVMTxIndexer) []rpc.API {
+			return []rpc.API{
+				{
+					// The JSON-RPC server merges services registered under one
+					// namespace, so these sit next to the tracing methods.
+					Namespace: DebugNamespace,
+					Version:   apiVersion,
+					Service:   debug.NewProfileAPI(ctx),
+					Public:    false,
 				},
 			}
 		},
