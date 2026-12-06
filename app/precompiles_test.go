@@ -39,7 +39,7 @@ func TestStaticPrecompilesResolve(t *testing.T) {
 	latest := evmtypes.GetEthChainConfig().Rules(big.NewInt(math.MaxInt64), true, math.MaxUint64)
 	standard := vm.ActivePrecompiledContracts(latest)
 
-	for _, addr := range slices.Concat(vm.PrecompiledAddressesPrague, params.GetActiveStaticPrecompilesAddrs()) {
+	for _, addr := range slices.Concat(vm.PrecompiledAddressesOsaka, params.GetActiveStaticPrecompilesAddrs()) {
 		t.Run(addr.Hex(), func(t *testing.T) {
 			var (
 				precompile vm.PrecompiledContract
