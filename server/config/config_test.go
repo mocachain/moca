@@ -1,7 +1,10 @@
 package config
 
 import (
+	"bytes"
+	"fmt"
 	"testing"
+	"text/template"
 
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
@@ -12,10 +15,44 @@ func TestDefaultConfig(t *testing.T) {
 	require.True(t, cfg.JSONRPC.Enable)
 	require.Equal(t, cfg.JSONRPC.Address, DefaultJSONRPCAddress)
 	require.Equal(t, cfg.JSONRPC.WsAddress, DefaultJSONRPCWsAddress)
+	require.False(t, cfg.JSONRPC.EnableCustomJSTracers)
 
 	// Hardforks should be initialized as an empty map
 	require.NotNil(t, cfg.Hardforks)
 	require.Empty(t, cfg.Hardforks)
+}
+
+func TestGetConfigEnableCustomJSTracers(t *testing.T) {
+	const key = "json-rpc.enable-custom-js-tracers"
+
+	v := viper.New()
+	cfg, err := GetConfig(v)
+	require.NoError(t, err)
+	require.False(t, cfg.JSONRPC.EnableCustomJSTracers)
+
+	v.Set(key, true)
+	cfg, err = GetConfig(v)
+	require.NoError(t, err)
+	require.True(t, cfg.JSONRPC.EnableCustomJSTracers)
+
+	// round trip through the rendered app.toml
+	for _, enabled := range []bool{false, true} {
+		tmpl, appCfg := NewAppConfig("amoca")
+		c, ok := appCfg.(AppConfig)
+		require.True(t, ok)
+		c.JSONRPC.EnableCustomJSTracers = enabled
+
+		var buf bytes.Buffer
+		require.NoError(t, template.Must(template.New("app").Parse(tmpl)).Execute(&buf, c))
+		require.Contains(t, buf.String(), fmt.Sprintf("\nenable-custom-js-tracers = %t\n", enabled))
+
+		fileV := viper.New()
+		fileV.SetConfigType("toml")
+		require.NoError(t, fileV.ReadConfig(&buf))
+		cfg, err = GetConfig(fileV)
+		require.NoError(t, err)
+		require.Equal(t, enabled, cfg.JSONRPC.EnableCustomJSTracers)
+	}
 }
 
 func TestHardforksValidation(t *testing.T) {

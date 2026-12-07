@@ -78,6 +78,10 @@ const (
 	// debug JSON-RPC namespace; SHOULD NOT be enabled on publicly exposed nodes
 	DefaultEnableProfiling = false
 
+	// DefaultEnableCustomJSTracers is the default for evaluating custom
+	// JavaScript tracer code in trace queries.
+	DefaultEnableCustomJSTracers = false
+
 	// DefaultAllowInsecureUnlock is the default for keyring-backed account RPCs
 	// (eth_accounts, eth_sendTransaction, personal_*); mirrors cosmos/evm.
 	// Public nodes SHOULD set this to false.
@@ -176,6 +180,9 @@ type JSONRPCConfig struct {
 	// EnableProfiling enables the profiling endpoints in the debug JSON-RPC
 	// namespace. SHOULD NOT be enabled on publicly exposed nodes.
 	EnableProfiling bool `mapstructure:"enable-profiling"`
+	// EnableCustomJSTracers allows trace queries to evaluate custom JavaScript
+	// tracer code. When false, only registered tracer names are accepted.
+	EnableCustomJSTracers bool `mapstructure:"enable-custom-js-tracers"`
 	// AllowInsecureUnlock enables keyring-backed account RPCs
 	// (eth_accounts, eth_sendTransaction, personal_*). Public nodes SHOULD
 	// set this to false.
@@ -315,28 +322,29 @@ func GetAPINamespaces() []string {
 // DefaultJSONRPCConfig returns an EVM config with the JSON-RPC API enabled by default
 func DefaultJSONRPCConfig() *JSONRPCConfig {
 	return &JSONRPCConfig{
-		Enable:               true,
-		API:                  GetDefaultAPINamespaces(),
-		Address:              DefaultJSONRPCAddress,
-		WsAddress:            DefaultJSONRPCWsAddress,
-		GasCap:               DefaultGasCap,
-		EVMTimeout:           DefaultEVMTimeout,
-		TxFeeCap:             DefaultTxFeeCap,
-		FilterCap:            DefaultFilterCap,
-		FeeHistoryCap:        DefaultFeeHistoryCap,
-		BlockRangeCap:        DefaultBlockRangeCap,
-		LogsCap:              DefaultLogsCap,
-		HTTPTimeout:          DefaultHTTPTimeout,
-		HTTPIdleTimeout:      DefaultHTTPIdleTimeout,
-		AllowUnprotectedTxs:  DefaultAllowUnprotectedTxs,
-		MaxOpenConnections:   DefaultMaxOpenConnections,
-		EnableIndexer:        false,
-		MetricsAddress:       DefaultJSONRPCMetricsAddress,
-		WSOrigins:            GetDefaultWSOrigins(),
-		EnableProfiling:      DefaultEnableProfiling,
-		AllowInsecureUnlock:  DefaultAllowInsecureUnlock,
-		BatchRequestLimit:    DefaultBatchRequestLimit,
-		BatchResponseMaxSize: DefaultBatchResponseMaxSize,
+		Enable:                true,
+		API:                   GetDefaultAPINamespaces(),
+		Address:               DefaultJSONRPCAddress,
+		WsAddress:             DefaultJSONRPCWsAddress,
+		GasCap:                DefaultGasCap,
+		EVMTimeout:            DefaultEVMTimeout,
+		TxFeeCap:              DefaultTxFeeCap,
+		FilterCap:             DefaultFilterCap,
+		FeeHistoryCap:         DefaultFeeHistoryCap,
+		BlockRangeCap:         DefaultBlockRangeCap,
+		LogsCap:               DefaultLogsCap,
+		HTTPTimeout:           DefaultHTTPTimeout,
+		HTTPIdleTimeout:       DefaultHTTPIdleTimeout,
+		AllowUnprotectedTxs:   DefaultAllowUnprotectedTxs,
+		MaxOpenConnections:    DefaultMaxOpenConnections,
+		EnableIndexer:         false,
+		MetricsAddress:        DefaultJSONRPCMetricsAddress,
+		WSOrigins:             GetDefaultWSOrigins(),
+		EnableProfiling:       DefaultEnableProfiling,
+		EnableCustomJSTracers: DefaultEnableCustomJSTracers,
+		AllowInsecureUnlock:   DefaultAllowInsecureUnlock,
+		BatchRequestLimit:     DefaultBatchRequestLimit,
+		BatchResponseMaxSize:  DefaultBatchResponseMaxSize,
 	}
 }
 
@@ -443,28 +451,29 @@ func GetConfig(v *viper.Viper) (AppConfig, error) {
 			EVMChainID:     v.GetUint64("evm.evm-chain-id"),
 		},
 		JSONRPC: JSONRPCConfig{
-			Enable:               v.GetBool("json-rpc.enable"),
-			API:                  v.GetStringSlice("json-rpc.api"),
-			Address:              v.GetString("json-rpc.address"),
-			WsAddress:            v.GetString("json-rpc.ws-address"),
-			GasCap:               v.GetUint64("json-rpc.gas-cap"),
-			FilterCap:            v.GetInt32("json-rpc.filter-cap"),
-			FeeHistoryCap:        v.GetInt32("json-rpc.feehistory-cap"),
-			TxFeeCap:             v.GetFloat64("json-rpc.txfee-cap"),
-			EVMTimeout:           v.GetDuration("json-rpc.evm-timeout"),
-			LogsCap:              v.GetInt32("json-rpc.logs-cap"),
-			BlockRangeCap:        v.GetInt32("json-rpc.block-range-cap"),
-			HTTPTimeout:          v.GetDuration("json-rpc.http-timeout"),
-			HTTPIdleTimeout:      v.GetDuration("json-rpc.http-idle-timeout"),
-			MaxOpenConnections:   v.GetInt("json-rpc.max-open-connections"),
-			EnableIndexer:        v.GetBool("json-rpc.enable-indexer"),
-			AllowUnprotectedTxs:  v.GetBool("json-rpc.allow-unprotected-txs"),
-			MetricsAddress:       v.GetString("json-rpc.metrics-address"),
-			WSOrigins:            v.GetStringSlice("json-rpc.ws-origins"),
-			EnableProfiling:      v.GetBool("json-rpc.enable-profiling"),
-			AllowInsecureUnlock:  v.GetBool("json-rpc.allow-insecure-unlock"),
-			BatchRequestLimit:    v.GetInt("json-rpc.batch-request-limit"),
-			BatchResponseMaxSize: v.GetInt("json-rpc.batch-response-max-size"),
+			Enable:                v.GetBool("json-rpc.enable"),
+			API:                   v.GetStringSlice("json-rpc.api"),
+			Address:               v.GetString("json-rpc.address"),
+			WsAddress:             v.GetString("json-rpc.ws-address"),
+			GasCap:                v.GetUint64("json-rpc.gas-cap"),
+			FilterCap:             v.GetInt32("json-rpc.filter-cap"),
+			FeeHistoryCap:         v.GetInt32("json-rpc.feehistory-cap"),
+			TxFeeCap:              v.GetFloat64("json-rpc.txfee-cap"),
+			EVMTimeout:            v.GetDuration("json-rpc.evm-timeout"),
+			LogsCap:               v.GetInt32("json-rpc.logs-cap"),
+			BlockRangeCap:         v.GetInt32("json-rpc.block-range-cap"),
+			HTTPTimeout:           v.GetDuration("json-rpc.http-timeout"),
+			HTTPIdleTimeout:       v.GetDuration("json-rpc.http-idle-timeout"),
+			MaxOpenConnections:    v.GetInt("json-rpc.max-open-connections"),
+			EnableIndexer:         v.GetBool("json-rpc.enable-indexer"),
+			AllowUnprotectedTxs:   v.GetBool("json-rpc.allow-unprotected-txs"),
+			MetricsAddress:        v.GetString("json-rpc.metrics-address"),
+			WSOrigins:             v.GetStringSlice("json-rpc.ws-origins"),
+			EnableProfiling:       v.GetBool("json-rpc.enable-profiling"),
+			EnableCustomJSTracers: v.GetBool("json-rpc.enable-custom-js-tracers"),
+			AllowInsecureUnlock:   v.GetBool("json-rpc.allow-insecure-unlock"),
+			BatchRequestLimit:     v.GetInt("json-rpc.batch-request-limit"),
+			BatchResponseMaxSize:  v.GetInt("json-rpc.batch-response-max-size"),
 		},
 		TLS: TLSConfig{
 			CertificatePath: v.GetString("tls.certificate-path"),

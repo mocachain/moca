@@ -353,6 +353,12 @@ metrics-address = "127.0.0.1:6065"
 # publicly exposed nodes.
 enable-profiling = false
 
+# EnableCustomJSTracers allows trace queries (debug_trace*) to evaluate custom
+# JavaScript tracer code. When false, only registered tracer names such as
+# callTracer or prestateTracer are accepted. SHOULD NOT be enabled on nodes
+# that serve untrusted trace requests.
+enable-custom-js-tracers = false
+
 ###############################################################################
 ###                             TLS Configuration                           ###
 ###############################################################################

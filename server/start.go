@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -33,7 +35,9 @@ import (
 	cmttypes "github.com/cometbft/cometbft/types"
 	dbm "github.com/cosmos/cosmos-db"
 
+	"github.com/ethereum/go-ethereum/eth/tracers"
 	ethmetricsexp "github.com/ethereum/go-ethereum/metrics/exp"
+	ethparams "github.com/ethereum/go-ethereum/params"
 
 	errorsmod "cosmossdk.io/errors"
 	pruningtypes "cosmossdk.io/store/pruning/types"
@@ -55,6 +59,17 @@ import (
 	srvflags "github.com/mocachain/moca/v2/server/flags"
 	"github.com/mocachain/moca/v2/server/legacyevm"
 )
+
+// ErrCustomJSTracerDisabled is returned for a tracer that is not a registered tracer name.
+var ErrCustomJSTracerDisabled = errors.New("custom JavaScript tracer code is not allowed, only registered tracer names can be used")
+
+// DisableCustomJSTracers makes the default tracer directory reject unregistered
+// tracer names, including those nested in muxTracer. It is process-wide.
+func DisableCustomJSTracers() {
+	tracers.DefaultDirectory.RegisterJSEval(func(string, *tracers.Context, json.RawMessage, *ethparams.ChainConfig) (*tracers.Tracer, error) {
+		return nil, ErrCustomJSTracerDisabled
+	})
+}
 
 // DBOpener is a function to open `application.db`, potentially with customized options.
 type DBOpener func(opts types.AppOptions, rootDir string, backend dbm.BackendType) (dbm.DB, error)
@@ -199,6 +214,7 @@ which accepts a path for the resulting pprof file.
 	cmd.Flags().Int(srvflags.JSONRPCMaxOpenConnections, config.DefaultMaxOpenConnections, "Sets the maximum number of simultaneous connections for the server listener")
 	cmd.Flags().Bool(srvflags.JSONRPCEnableIndexer, false, "Enable the custom tx indexer for json-rpc")
 	cmd.Flags().Bool(srvflags.JSONRPCEnableProfiling, config.DefaultEnableProfiling, "Enable the profiling endpoints in the debug JSON-RPC namespace (do NOT enable on publicly exposed nodes)")
+	cmd.Flags().Bool(srvflags.JSONRPCEnableCustomJSTracers, config.DefaultEnableCustomJSTracers, "Allows trace queries to evaluate custom JavaScript tracer code. Should not be enabled on nodes serving untrusted trace requests")
 	cmd.Flags().Bool(srvflags.JSONRPCAllowInsecureUnlock, config.DefaultAllowInsecureUnlock, "Allow keyring-backed account RPCs (eth_accounts, eth_sendTransaction, personal_*); public nodes should set this to false")
 	cmd.Flags().Int(srvflags.JSONRPCBatchRequestLimit, config.DefaultBatchRequestLimit, "Maximum number of calls in a single JSON-RPC batch request (0=unlimited)")
 	cmd.Flags().Int(srvflags.JSONRPCBatchResponseMaxSize, config.DefaultBatchResponseMaxSize, "Maximum size in bytes of a JSON-RPC batch response (0=unlimited)")
@@ -256,6 +272,10 @@ func startStandAlone(svrCtx *server.Context, opts StartOptions) error {
 	if err := config.ValidateBasic(); err != nil {
 		svrCtx.Logger.Error("invalid server config", "error", err.Error())
 		return err
+	}
+
+	if !config.JSONRPC.EnableCustomJSTracers {
+		DisableCustomJSTracers()
 	}
 
 	_, err = startTelemetry(config)
@@ -349,6 +369,10 @@ func startInProcess(svrCtx *server.Context, clientCtx client.Context, opts Start
 	if err := config.ValidateBasic(); err != nil {
 		logger.Error("invalid server config", "error", err.Error())
 		return err
+	}
+
+	if !config.JSONRPC.EnableCustomJSTracers {
+		DisableCustomJSTracers()
 	}
 
 	app := opts.AppCreator(svrCtx.Logger, db, traceWriter, svrCtx.Viper)
