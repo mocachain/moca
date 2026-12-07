@@ -6,6 +6,8 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 
+	vmstoretypes "github.com/cosmos/evm/x/vm/store/types"
+
 	"github.com/mocachain/moca/v2/utils"
 )
 
@@ -168,7 +170,16 @@ func (p Precompile) TallyResult(ctx sdk.Context, method *abi.Method, args []inte
 		return nil, err
 	}
 
-	res, err := p.govQuerier.TallyResult(ctx, &govv1.QueryTallyResultRequest{ProposalId: input.ProposalID})
+	// run the query on state that is discarded afterwards
+	queryCtx := ctx
+	if sms, ok := ctx.MultiStore().(vmstoretypes.SnapshotMultiStore); ok {
+		snapshot := sms.Snapshot()
+		defer sms.RevertToSnapshot(snapshot)
+	} else {
+		queryCtx, _ = ctx.CacheContext()
+	}
+
+	res, err := p.govQuerier.TallyResult(queryCtx, &govv1.QueryTallyResultRequest{ProposalId: input.ProposalID})
 	if err != nil {
 		return nil, err
 	}
