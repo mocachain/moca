@@ -31,8 +31,11 @@ const (
 	CancelProposalMethod = "cancelProposal"
 )
 
-// errInvalidProposalMessage has fixed text because it becomes the revert data.
-var errInvalidProposalMessage = errors.New("invalid proposal message")
+// These errors have fixed text because they become the revert data.
+var (
+	errInvalidProposalMessages = errors.New("invalid proposal messages")
+	errInvalidProposalMessage  = errors.New("invalid proposal message")
+)
 
 // SubmitProposal submits a v1 proposal from the caller. Proposal messages are
 // decoded through the application codec, so any registered message type is accepted.
@@ -45,7 +48,7 @@ func (p Precompile) SubmitProposal(ctx sdk.Context, evm *vm.EVM, contract *vm.Co
 
 	var messages []json.RawMessage
 	if err := json.Unmarshal([]byte(input.Messages), &messages); err != nil {
-		return nil, err
+		return nil, errInvalidProposalMessages
 	}
 
 	msgs := make([]sdk.Msg, len(messages))

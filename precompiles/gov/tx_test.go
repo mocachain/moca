@@ -113,8 +113,8 @@ func (s *PrecompileTestSuite) TestSubmitProposal_CreatesProposal() {
 }
 
 // TestSubmitProposal_MessagesMustBeCanonical submits a message in the codec's own JSON
-// form, then the same message reformatted and a malformed one: the first is accepted
-// and the other two revert with the fixed reason.
+// form, then inputs that are not in that form: the first is accepted and the others
+// revert with a fixed reason.
 func (s *PrecompileTestSuite) TestSubmitProposal_MessagesMustBeCanonical() {
 	msg := &banktypes.MsgSend{
 		FromAddress: authtypes.NewModuleAddress(govtypes.ModuleName).String(),
@@ -125,6 +125,10 @@ func (s *PrecompileTestSuite) TestSubmitProposal_MessagesMustBeCanonical() {
 	s.Require().NoError(err)
 	reformatted := bytes.Replace(canonical, []byte(`{"@type":`), []byte(`{ "@type":`), 1)
 	s.Require().NotEqual(canonical, reformatted)
+	noAmount, err := s.app.AppCodec().MarshalInterfaceJSON(&banktypes.MsgSend{FromAddress: msg.FromAddress, ToAddress: msg.ToAddress})
+	s.Require().NoError(err)
+	omittedDefault := bytes.Replace(noAmount, []byte(`,"amount":[]`), nil, 1)
+	s.Require().NotEqual(noAmount, omittedDefault)
 
 	method := s.abi.Methods[gov.SubmitProposalMethod]
 	precompileAddr := gov.GetAddress()
@@ -146,17 +150,21 @@ func (s *PrecompileTestSuite) TestSubmitProposal_MessagesMustBeCanonical() {
 	s.Require().NoError(err)
 	s.Require().Len(proposal.Messages, 1)
 
-	for name, messages := range map[string]string{
-		"reformatted": "[" + string(reformatted) + "]",
-		"malformed":   `[{"@type":"/cosmos.bank.v1beta1.MsgSend","from_address":1}]`,
+	const messageReason = "message 0: invalid proposal message"
+	for name, tc := range map[string]struct{ messages, reason string }{
+		"reformatted":     {"[" + string(reformatted) + "]", messageReason},
+		"malformed":       {`[{"@type":"/cosmos.bank.v1beta1.MsgSend","from_address":1}]`, messageReason},
+		"omitted default": {"[" + string(omittedDefault) + "]", messageReason},
+		"not an array":    {string(canonical), "invalid proposal messages"},
+		"broken array":    {`[1,2 j]`, "invalid proposal messages"},
 	} {
 		s.Run(name, func() {
 			s.SetupTest()
-			ret, err := submit(messages)
+			ret, err := submit(tc.messages)
 			s.Require().Error(err)
 			reason, uErr := abi.UnpackRevert(ret)
 			s.Require().NoError(uErr)
-			s.Require().Equal("message 0: invalid proposal message", reason)
+			s.Require().Equal(tc.reason, reason)
 		})
 	}
 }
