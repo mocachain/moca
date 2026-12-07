@@ -41,7 +41,7 @@ func TestBlockedAccountAddrs_PrecompilesAreBlockedByBankKeeper(t *testing.T) {
 			"the %s precompile (%s) must be blocked from receiving funds", p.name, p.hex)
 	}
 
-	for _, addr := range vm.PrecompiledAddressesPrague {
+	for _, addr := range vm.PrecompiledAddressesOsaka {
 		require.True(t, mocaApp.BankKeeper.BlockedAddr(sdk.AccAddress(addr.Bytes())),
 			"the standard precompile %s must be blocked from receiving funds", addr)
 	}

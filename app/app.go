@@ -1044,7 +1044,7 @@ func (app *Moca) BlockedAccountAddrs() map[string]bool {
 		mocatypes.StorageAddress,
 		mocatypes.SpAddress,
 	}
-	for _, addr := range vm.PrecompiledAddressesPrague {
+	for _, addr := range vm.PrecompiledAddressesOsaka {
 		blockedPrecompilesHex = append(blockedPrecompilesHex, addr.Hex())
 	}
 
@@ -1224,7 +1224,7 @@ func GetMaccPerms() map[string][]string {
 func (app *Moca) mocaStaticPrecompiles() map[common.Address]vm.PrecompiledContract {
 	// cosmos/evm treats the standard Ethereum precompiles as always active and
 	// looks them up in this map, so moca's are added on top of that set.
-	precompiles := maps.Clone(vm.PrecompiledContractsPrague)
+	precompiles := maps.Clone(vm.PrecompiledContractsOsaka)
 	maps.Copy(precompiles, map[common.Address]vm.PrecompiledContract{
 		precompilesbank.GetAddress(): precompilesbank.NewPrecompile(
 			bankkeeper.NewMsgServerImpl(app.BankKeeper, app.PaymentKeeper),
