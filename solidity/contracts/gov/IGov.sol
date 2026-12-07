@@ -119,6 +119,7 @@ struct Params {
 interface IGov {
     /**
      * @dev submitProposal defines a method to create new proposal given a content for v1.
+     * messages is a JSON array; each message must be in the app codec's canonical JSON form.
      */
     function submitProposal(
         string memory messages,

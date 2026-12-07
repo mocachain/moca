@@ -1,9 +1,12 @@
 package gov
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 
+	errorsmod "cosmossdk.io/errors"
 	"cosmossdk.io/math"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
@@ -28,8 +31,12 @@ const (
 	CancelProposalMethod = "cancelProposal"
 )
 
+// errInvalidProposalMessage has fixed text because it becomes the revert data.
+var errInvalidProposalMessage = errors.New("invalid proposal message")
+
 // SubmitProposal submits a v1 proposal from the caller. Proposal messages are
 // decoded through the application codec, so any registered message type is accepted.
+// Each message must be in the codec's canonical JSON form.
 func (p Precompile) SubmitProposal(ctx sdk.Context, evm *vm.EVM, contract *vm.Contract, method *abi.Method, args []interface{}) ([]byte, error) {
 	var input SubmitProposalArgs
 	if err := method.Inputs.Copy(&input, args); err != nil {
@@ -45,7 +52,10 @@ func (p Precompile) SubmitProposal(ctx sdk.Context, evm *vm.EVM, contract *vm.Co
 	for i, message := range messages {
 		var msg sdk.Msg
 		if err := p.cdc.UnmarshalInterfaceJSON(message, &msg); err != nil {
-			return nil, err
+			return nil, errorsmod.Wrapf(errInvalidProposalMessage, "message %d", i)
+		}
+		if bz, err := p.cdc.MarshalInterfaceJSON(msg); err != nil || !bytes.Equal(bz, message) {
+			return nil, errorsmod.Wrapf(errInvalidProposalMessage, "message %d", i)
 		}
 		msgs[i] = msg
 	}
