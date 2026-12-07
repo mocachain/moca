@@ -50,6 +50,31 @@ const (
 	defaultTraceTimeout = 5 * time.Second
 )
 
+// ErrCustomJSTracerDisabled is returned when a trace request names a tracer that is not a registered native
+// tracer, which go-ethereum would otherwise evaluate as caller-supplied JavaScript source.
+var ErrCustomJSTracerDisabled = errors.New("custom JavaScript tracer code is not allowed, only registered tracer names can be used")
+
+// nativeTracers are the tracer names registered by go-ethereum's native tracers.
+var nativeTracers = map[string]struct{}{
+	"4byteTracer":        {},
+	"callTracer":         {},
+	"noopTracer":         {},
+	"prestateTracer":     {},
+	"revertReasonTracer": {},
+}
+
+// checkTracer rejects a tracer name that would be evaluated as JavaScript, unless custom JavaScript tracers are
+// enabled on this node. The JavaScript engine runs a tracer's constructor before the trace deadline is installed.
+func (k Keeper) checkTracer(name string) error {
+	if name == "" || k.enableCustomJSTracers {
+		return nil
+	}
+	if _, ok := nativeTracers[name]; ok {
+		return nil
+	}
+	return ErrCustomJSTracerDisabled
+}
+
 // Account implements the Query/Account gRPC method
 func (k Keeper) Account(c context.Context, req *types.QueryAccountRequest) (*types.QueryAccountResponse, error) {
 	if req == nil {
@@ -653,16 +678,24 @@ func (k *Keeper) prepareTrace(
 		TxHash:    txConfig.TxHash,
 	}
 
-	if traceConfig.Tracer != "" {
-		if tracer, err = tracers.New(traceConfig.Tracer, tCtx, tracerJSONConfig); err != nil {
-			return nil, 0, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	// Define a meaningful timeout of a single transaction trace
+	// Define a meaningful timeout of a single transaction trace. The timeout is
+	// parsed and validated before any caller-supplied tracer is constructed.
+	// Note that the deadline itself is only installed after construction.
 	if traceConfig.Timeout != "" {
 		if timeout, err = time.ParseDuration(traceConfig.Timeout); err != nil {
 			return nil, 0, status.Errorf(codes.InvalidArgument, "timeout value: %s", err.Error())
+		}
+		if timeout <= 0 {
+			return nil, 0, status.Errorf(codes.InvalidArgument, "timeout must be positive, got %s", timeout)
+		}
+	}
+
+	if traceConfig.Tracer != "" {
+		if err = k.checkTracer(traceConfig.Tracer); err != nil {
+			return nil, 0, status.Error(codes.Internal, err.Error())
+		}
+		if tracer, err = tracers.New(traceConfig.Tracer, tCtx, tracerJSONConfig); err != nil {
+			return nil, 0, status.Error(codes.Internal, err.Error())
 		}
 	}
 
@@ -740,16 +773,24 @@ func (k *Keeper) traceTx(
 		TxHash:    txConfig.TxHash,
 	}
 
-	if traceConfig.Tracer != "" {
-		if tracer, err = tracers.New(traceConfig.Tracer, tCtx, tracerJSONConfig); err != nil {
-			return nil, 0, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	// Define a meaningful timeout of a single transaction trace
+	// Define a meaningful timeout of a single transaction trace. The timeout is
+	// parsed and validated before any caller-supplied tracer is constructed.
+	// Note that the deadline itself is only installed after construction.
 	if traceConfig.Timeout != "" {
 		if timeout, err = time.ParseDuration(traceConfig.Timeout); err != nil {
 			return nil, 0, status.Errorf(codes.InvalidArgument, "timeout value: %s", err.Error())
+		}
+		if timeout <= 0 {
+			return nil, 0, status.Errorf(codes.InvalidArgument, "timeout must be positive, got %s", timeout)
+		}
+	}
+
+	if traceConfig.Tracer != "" {
+		if err = k.checkTracer(traceConfig.Tracer); err != nil {
+			return nil, 0, status.Error(codes.Internal, err.Error())
+		}
+		if tracer, err = tracers.New(traceConfig.Tracer, tCtx, tracerJSONConfig); err != nil {
+			return nil, 0, status.Error(codes.Internal, err.Error())
 		}
 	}
 

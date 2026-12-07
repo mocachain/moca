@@ -17,6 +17,7 @@ import (
 
 	"github.com/evmos/evmos/v12/server/config"
 	utiltx "github.com/evmos/evmos/v12/testutil/tx"
+	"github.com/evmos/evmos/v12/x/evm/keeper"
 	"github.com/evmos/evmos/v12/x/evm/statedb"
 	"github.com/evmos/evmos/v12/x/evm/types"
 )
@@ -802,8 +803,7 @@ func (suite *KeeperTestSuite) TestTraceTx() {
 				}
 				predecessors = []*types.MsgEthereumTx{}
 			},
-			expPass:       true,
-			traceResponse: "[]",
+			expPass: false,
 		},
 		{
 			msg: "default trace with enableFeemarket",
@@ -827,8 +827,7 @@ func (suite *KeeperTestSuite) TestTraceTx() {
 				}
 				predecessors = []*types.MsgEthereumTx{}
 			},
-			expPass:         true,
-			traceResponse:   "[]",
+			expPass:         false,
 			enableFeemarket: true,
 		},
 		{
@@ -1023,7 +1022,7 @@ func (suite *KeeperTestSuite) TestTraceBlock() {
 				}
 			},
 			expPass:       true,
-			traceResponse: "[{\"result\":[]}]",
+			traceResponse: jsTracerDisabledResponse,
 		},
 		{
 			msg: "default trace with enableFeemarket and filtered return",
@@ -1046,7 +1045,7 @@ func (suite *KeeperTestSuite) TestTraceBlock() {
 				}
 			},
 			expPass:         true,
-			traceResponse:   "[{\"result\":[]}]",
+			traceResponse:   jsTracerDisabledResponse,
 			enableFeemarket: true,
 		},
 		{
@@ -1095,7 +1094,7 @@ func (suite *KeeperTestSuite) TestTraceBlock() {
 				}
 			},
 			expPass:       true,
-			traceResponse: "[{\"error\":\"rpc error: code = Internal desc = tracer not found\"}]",
+			traceResponse: jsTracerDisabledResponse,
 		},
 		{
 			msg: "invalid chain id",
@@ -1152,6 +1151,79 @@ func (suite *KeeperTestSuite) TestTraceBlock() {
 	}
 
 	suite.enableFeemarket = false // reset flag
+}
+
+// jsTracerDisabledResponse is what a trace reports for a tracer that would be evaluated as JavaScript while
+// custom JavaScript tracers are disabled (the default).
+var jsTracerDisabledResponse = "[{\"error\":\"rpc error: code = Internal desc = " + keeper.ErrCustomJSTracerDisabled.Error() + "\"}]"
+
+func (suite *KeeperTestSuite) TestEthCallLogLimit() {
+	suite.SetupTest()
+	suite.Require().NoError(suite.app.EvmKeeper.SetParams(suite.ctx, types.DefaultParams()))
+
+	// creation code emitting five 1 MiB LOG0 records, then STOP: 5 x (PUSH3 0x100000, PUSH1 0, LOG0), STOP
+	var code hexutil.Bytes
+	for i := 0; i < 5; i++ {
+		code = append(code, 0x62, 0x10, 0x00, 0x00, 0x60, 0x00, 0xa0)
+	}
+	code = append(code, 0x00)
+
+	gas := hexutil.Uint64(100_000_000)
+	args, err := json.Marshal(&types.TransactionArgs{From: &suite.address, Data: &code, Gas: &gas})
+	suite.Require().NoError(err)
+
+	res, err := suite.queryClient.EthCall(sdk.WrapSDKContext(suite.ctx), &types.EthCallRequest{Args: args, GasCap: uint64(gas)})
+	suite.Require().NoError(err)
+	suite.Require().Contains(res.VmError, "max log data size per transaction")
+	suite.Require().Empty(res.Logs)
+	suite.Require().Equal(uint64(gas), res.GasUsed)
+}
+
+func (suite *KeeperTestSuite) TestTraceCall() {
+	jsTracer := "{data: [], fault: function(log) {}, step: function(log) {}, result: function() { return this.data; }}"
+	to := utiltx.GenerateAddress()
+
+	testCases := []struct {
+		msg         string
+		traceConfig *types.TraceConfig
+		enableJS    bool
+		expPass     bool
+		errContains string
+	}{
+		{"native tracer", &types.TraceConfig{Tracer: "callTracer"}, false, true, ""},
+		{"custom javascript tracer is rejected by default", &types.TraceConfig{Tracer: jsTracer}, false, false, keeper.ErrCustomJSTracerDisabled.Error()},
+		{"custom javascript tracer is accepted when enabled", &types.TraceConfig{Tracer: jsTracer}, true, true, ""},
+		{"timeout of zero", &types.TraceConfig{Timeout: "0s"}, false, false, "timeout must be positive"},
+		{"timeout is not a duration", &types.TraceConfig{Timeout: "wrong_time"}, false, false, "timeout value"},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(fmt.Sprintf("Case %s", tc.msg), func() {
+			suite.SetupTest()
+			suite.app.EvmKeeper.SetEnableCustomJSTracers(tc.enableJS)
+			defer suite.app.EvmKeeper.SetEnableCustomJSTracers(false)
+
+			suite.Require().NoError(suite.app.EvmKeeper.SetParams(suite.ctx, types.DefaultParams()))
+
+			args, err := json.Marshal(&types.TransactionArgs{From: &suite.address, To: &to})
+			suite.Require().NoError(err)
+			req := types.QueryTraceCallRequest{
+				Args:        args,
+				GasCap:      config.DefaultGasCap,
+				TraceConfig: tc.traceConfig,
+				BlockNumber: suite.ctx.BlockHeight() + 1,
+			}
+
+			res, err := suite.queryClient.TraceCall(sdk.WrapSDKContext(suite.ctx), &req)
+			if tc.expPass {
+				suite.Require().NoError(err)
+				suite.Require().NotEmpty(res.Data)
+				return
+			}
+			suite.Require().Error(err)
+			suite.Require().Contains(err.Error(), tc.errContains)
+		})
+	}
 }
 
 func (suite *KeeperTestSuite) TestNonceInQuery() {

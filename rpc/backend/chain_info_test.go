@@ -454,3 +454,26 @@ func (suite *BackendTestSuite) TestFeeHistory() {
 		})
 	}
 }
+
+func (suite *BackendTestSuite) TestFeeHistoryRewardPercentiles() {
+	overLimit := make([]float64, 101)
+	for i := range overLimit {
+		overLimit[i] = float64(i)
+	}
+	testCases := []struct {
+		name              string
+		rewardPercentiles []float64
+	}{
+		{"fail - duplicate percentiles", []float64{25, 50, 50}},
+		{"fail - decreasing percentiles", []float64{75, 25}},
+		{"fail - percentile out of range", []float64{101}},
+		{"fail - over the query limit", overLimit},
+	}
+	for _, tc := range testCases {
+		suite.Run(fmt.Sprintf("case %s", tc.name), func() {
+			suite.SetupTest() // reset test and queries
+			_, err := suite.backend.FeeHistory(1, 1, tc.rewardPercentiles)
+			suite.Require().ErrorContains(err, "invalid reward percentile")
+		})
+	}
+}

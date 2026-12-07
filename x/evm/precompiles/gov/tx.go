@@ -1,7 +1,9 @@
 package gov
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"cosmossdk.io/math"
@@ -126,29 +128,11 @@ func (c *Contract) LegacySubmitProposal(ctx sdk.Context, evm *vm.EVM, contract *
 	return method.Outputs.Pack(res.ProposalId)
 }
 
-func (c *Contract) SubmitProposal(ctx sdk.Context, evm *vm.EVM, contract *vm.Contract, readonly bool) ([]byte, error) {
-	if readonly {
-		return nil, types.ErrReadOnly
-	}
+// errInvalidProposalMessage is returned for any proposal message that fails to decode. It has fixed text because
+// it ends up in the call's revert data.
+var errInvalidProposalMessage = errors.New("invalid proposal message")
 
-	if evm.Origin != contract.Caller() {
-		return nil, types.ErrInvalidCaller
-	}
-
-	method := MustMethod(SubmitProposalMethodName)
-
-	var args SubmitProposalArgs
-	err := types.ParseMethodArgs(method, &args, contract.Input[4:])
-	if err != nil {
-		return nil, err
-	}
-
-	var messages []json.RawMessage
-	err = json.Unmarshal([]byte(args.Messages), &messages)
-	if err != nil {
-		return nil, err
-	}
-
+func newProposalMessageCodec() *codec.ProtoCodec {
 	interfaceRegistry := codectypes.NewInterfaceRegistry()
 
 	authtypes.RegisterInterfaces(interfaceRegistry)
@@ -180,17 +164,55 @@ func (c *Contract) SubmitProposal(ctx sdk.Context, evm *vm.EVM, contract *vm.Con
 	storagetypes.RegisterInterfaces(interfaceRegistry)
 	virtualgrouptypes.RegisterInterfaces(interfaceRegistry)
 
-	protoCodec := codec.NewProtoCodec(interfaceRegistry)
+	return codec.NewProtoCodec(interfaceRegistry)
+}
+
+// decodeProposalMessages decodes proposal messages, requiring each to be in the codec's canonical JSON form.
+func decodeProposalMessages(messages []json.RawMessage) ([]sdk.Msg, error) {
+	protoCodec := newProposalMessageCodec()
 
 	msgs := make([]sdk.Msg, len(messages))
 	for i, message := range messages {
 		var msg sdk.Msg
-		err := protoCodec.UnmarshalInterfaceJSON(message, &msg)
-		if err != nil {
-			return nil, err
+		if err := protoCodec.UnmarshalInterfaceJSON(message, &msg); err != nil {
+			return nil, fmt.Errorf("message %d: %w", i, errInvalidProposalMessage)
+		}
+		if bz, err := protoCodec.MarshalInterfaceJSON(msg); err != nil || !bytes.Equal(bz, message) {
+			return nil, fmt.Errorf("message %d: %w", i, errInvalidProposalMessage)
 		}
 
 		msgs[i] = msg
+	}
+
+	return msgs, nil
+}
+
+func (c *Contract) SubmitProposal(ctx sdk.Context, evm *vm.EVM, contract *vm.Contract, readonly bool) ([]byte, error) {
+	if readonly {
+		return nil, types.ErrReadOnly
+	}
+
+	if evm.Origin != contract.Caller() {
+		return nil, types.ErrInvalidCaller
+	}
+
+	method := MustMethod(SubmitProposalMethodName)
+
+	var args SubmitProposalArgs
+	err := types.ParseMethodArgs(method, &args, contract.Input[4:])
+	if err != nil {
+		return nil, err
+	}
+
+	var messages []json.RawMessage
+	err = json.Unmarshal([]byte(args.Messages), &messages)
+	if err != nil {
+		return nil, err
+	}
+
+	msgs, err := decodeProposalMessages(messages)
+	if err != nil {
+		return nil, err
 	}
 
 	var amount sdk.Coins

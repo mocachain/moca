@@ -1,14 +1,18 @@
 package backend
 
 import (
+	"context"
 	"fmt"
 	"math/big"
 
+	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/libs/bytes"
 	tmrpcclient "github.com/cometbft/cometbft/rpc/client"
+	tmrpctypes "github.com/cometbft/cometbft/rpc/core/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/stretchr/testify/mock"
 	"google.golang.org/grpc/metadata"
 
 	"github.com/evmos/evmos/v12/rpc/backend/mocks"
@@ -171,7 +175,7 @@ func (suite *BackendTestSuite) TestGetProof() {
 			suite.SetupTest()
 			tc.registerMock(*tc.blockNrOrHash.BlockNumber, tc.addr)
 
-			accRes, err := suite.backend.GetProof(tc.addr, tc.storageKeys, tc.blockNrOrHash)
+			accRes, err := suite.backend.GetProof(context.Background(), tc.addr, tc.storageKeys, tc.blockNrOrHash)
 
 			if tc.expPass {
 				suite.Require().NoError(err)
@@ -181,6 +185,47 @@ func (suite *BackendTestSuite) TestGetProof() {
 			}
 		})
 	}
+}
+
+func (suite *BackendTestSuite) TestGetProofStorageKeysLimit() {
+	keys := make([]string, maxGetProofKeys+1)
+	for i := range keys {
+		keys[i] = common.Hash{}.String()
+	}
+	blockNr := rpctypes.NewBlockNumber(big.NewInt(4))
+
+	_, err := suite.backend.GetProof(context.Background(), utiltx.GenerateAddress(), keys, rpctypes.BlockNumberOrHash{BlockNumber: &blockNr})
+	suite.Require().ErrorContains(err, "too many storage keys requested")
+	suite.Require().ErrorContains(err, "1024")
+}
+
+func (suite *BackendTestSuite) TestGetProofCancellation() {
+	blockNr := rpctypes.NewBlockNumber(big.NewInt(4))
+	height := blockNr.Int64()
+	address1 := utiltx.GenerateAddress()
+
+	suite.backend.ctx = rpctypes.ContextWithHeight(height)
+	client := suite.backend.clientCtx.Client.(*mocks.Client)
+	_, err := RegisterBlock(client, height, nil)
+	suite.Require().NoError(err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Only the first storage key may be queried: the request is cancelled while it is served.
+	client.On(
+		"ABCIQueryWithOptions",
+		mock.Anything,
+		"store/evm/key",
+		bytes.HexBytes(evmtypes.StateKey(address1, common.HexToHash("0x0").Bytes())),
+		tmrpcclient.ABCIQueryOptions{Height: height, Prove: true},
+	).Run(func(mock.Arguments) {
+		cancel()
+	}).Return(&tmrpctypes.ResultABCIQuery{Response: abci.ResponseQuery{Value: []byte{2}, Height: height}}, nil).Once()
+
+	_, err = suite.backend.GetProof(ctx, address1, []string{"0x0", "0x1"}, rpctypes.BlockNumberOrHash{BlockNumber: &blockNr})
+	suite.Require().ErrorIs(err, context.Canceled)
+	client.AssertNumberOfCalls(suite.T(), "ABCIQueryWithOptions", 1)
 }
 
 func (suite *BackendTestSuite) TestGetStorageAt() {

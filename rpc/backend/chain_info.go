@@ -35,6 +35,8 @@ import (
 	"github.com/pkg/errors"
 )
 
+var errInvalidPercentile = errors.New("invalid reward percentile")
+
 // ChainID is the EIP-155 replay-protection chain id for the current ethereum chain config.
 func (b *Backend) ChainID() (*hexutil.Big, error) {
 	eip155ChainID, err := types.ParseChainID(b.clientCtx.ChainID)
@@ -168,6 +170,21 @@ func (b *Backend) FeeHistory(
 	lastBlock rpc.BlockNumber, // the block to start search , to oldest
 	rewardPercentiles []float64, // percentiles to fetch reward
 ) (*rpctypes.FeeHistoryResult, error) {
+	// Matches the upstream gasprice oracle query limit.
+	const maxQueryLimit = 100
+
+	if len(rewardPercentiles) > maxQueryLimit {
+		return nil, fmt.Errorf("%w: over the query limit %d", errInvalidPercentile, maxQueryLimit)
+	}
+	for i, p := range rewardPercentiles {
+		if p < 0 || p > 100 {
+			return nil, fmt.Errorf("%w: %f", errInvalidPercentile, p)
+		}
+		if i > 0 && p <= rewardPercentiles[i-1] {
+			return nil, fmt.Errorf("%w: #%d:%f >= #%d:%f", errInvalidPercentile, i-1, rewardPercentiles[i-1], i, p)
+		}
+	}
+
 	blockEnd := int64(lastBlock) //#nosec G701 -- checked for int overflow already
 
 	if blockEnd < 0 {

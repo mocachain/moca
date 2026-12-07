@@ -70,6 +70,8 @@ const (
 	// https://github.com/ethereum/go-ethereum/blob/master/metrics/metrics.go#L35-L55
 	JSONRPCEnableMetrics            = "metrics"
 	JSONRPCFixRevertGasRefundHeight = "json-rpc.fix-revert-gas-refund-height"
+	// JSONRPCEnableCustomJSTracers allows trace queries to evaluate custom JavaScript tracer code.
+	JSONRPCEnableCustomJSTracers = "json-rpc.enable-custom-js-tracers"
 )
 
 // EVM flags

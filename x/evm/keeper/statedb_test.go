@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"fmt"
 	"math/big"
+	"sort"
 
 	"cosmossdk.io/store/prefix"
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
@@ -17,6 +18,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/crypto"
 	utiltx "github.com/evmos/evmos/v12/testutil/tx"
+	erc20types "github.com/evmos/evmos/v12/x/erc20/types"
 	"github.com/evmos/evmos/v12/x/evm/statedb"
 	"github.com/evmos/evmos/v12/x/evm/types"
 )
@@ -439,6 +441,71 @@ func (suite *KeeperTestSuite) TestCommittedState() {
 	vmdb = suite.StateDB()
 	tmp = vmdb.GetCommittedState(suite.address, key)
 	suite.Require().Equal(value2, tmp)
+}
+
+// unmaterialisedModuleAddress returns a module address that is reserved in the permission table but has no
+// stored account.
+func (suite *KeeperTestSuite) unmaterialisedModuleAddress() sdk.AccAddress {
+	perms := suite.app.AccountKeeper.GetModulePermissions()
+	names := make([]string, 0, len(perms))
+	for name := range perms {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if addr := perms[name].GetAddress(); suite.app.AccountKeeper.GetAccount(suite.ctx, addr) == nil {
+			return addr
+		}
+	}
+	suite.FailNow("every reserved module address has an account")
+	return nil
+}
+
+func (suite *KeeperTestSuite) TestSetAccountModuleAddresses() {
+	suite.SetupTest()
+	suite.Require().NoError(suite.app.EvmKeeper.SetParams(suite.ctx, types.DefaultParams()))
+	empty := statedb.Account{Nonce: 1, Balance: big.NewInt(0), CodeHash: types.EmptyCodeHash}
+
+	// a reserved module address without an account cannot be created from the EVM
+	reserved := suite.unmaterialisedModuleAddress()
+	err := suite.app.EvmKeeper.SetAccount(suite.ctx, common.BytesToAddress(reserved), empty)
+	suite.Require().ErrorContains(err, "is not allowed to receive funds")
+	suite.Require().Nil(suite.app.AccountKeeper.GetAccount(suite.ctx, reserved))
+
+	// a zero-value transfer to it, as made by a self-destruct, fails the same way when the state is committed
+	db := statedb.New(suite.ctx, suite.app.EvmKeeper, statedb.NewEmptyTxConfig(common.Hash{}))
+	db.AddBalance(common.BytesToAddress(reserved), big.NewInt(0))
+	suite.Require().ErrorContains(db.Commit(), "is not allowed to receive funds")
+	suite.Require().Nil(suite.app.AccountKeeper.GetAccount(suite.ctx, reserved))
+
+	// an address that is not reserved can still be created
+	other := utiltx.GenerateAddress()
+	suite.Require().NoError(suite.app.EvmKeeper.SetAccount(suite.ctx, other, empty))
+	suite.Require().NotNil(suite.app.AccountKeeper.GetAccount(suite.ctx, other.Bytes()))
+
+	// as can an address of the precompile range, which has no account before its first call
+	precompile := common.HexToAddress("0x0000000000000000000000000000000000000100")
+	suite.Require().Nil(suite.app.AccountKeeper.GetAccount(suite.ctx, precompile.Bytes()))
+	suite.Require().NoError(suite.app.EvmKeeper.SetAccount(suite.ctx, precompile, empty))
+
+	// the nonce of an existing module account keeps working and it stays a module account
+	module := suite.app.AccountKeeper.GetModuleAccount(suite.ctx, erc20types.ModuleName).GetAddress()
+	acct := suite.app.AccountKeeper.GetAccount(suite.ctx, module)
+	suite.Require().NotNil(acct)
+	_, isModule := acct.(sdk.ModuleAccountI)
+	suite.Require().True(isModule)
+	bal := suite.app.BankKeeper.GetBalance(suite.ctx, module, suite.app.EvmKeeper.GetParams(suite.ctx).EvmDenom).Amount.BigInt()
+	suite.Require().NoError(suite.app.EvmKeeper.SetAccount(suite.ctx, common.BytesToAddress(module), statedb.Account{
+		Nonce: acct.GetSequence() + 1, Balance: bal, CodeHash: types.EmptyCodeHash,
+	}))
+	updated := suite.app.AccountKeeper.GetAccount(suite.ctx, module)
+	suite.Require().Equal(acct.GetSequence()+1, updated.GetSequence())
+	_, isModule = updated.(sdk.ModuleAccountI)
+	suite.Require().True(isModule)
+
+	// but its balance cannot be changed from the EVM
+	err = suite.app.EvmKeeper.SetBalance(suite.ctx, common.BytesToAddress(module), new(big.Int).Add(bal, big.NewInt(1)))
+	suite.Require().ErrorContains(err, "is not allowed to receive funds")
 }
 
 func (suite *KeeperTestSuite) TestSuicide() {

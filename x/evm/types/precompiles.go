@@ -16,6 +16,9 @@ var (
 )
 
 func ParseMethodArgs(method abi.Method, v MethodArgs, data []byte) error {
+	if err := CheckABIInputSize(method.Inputs, data); err != nil {
+		return err
+	}
 	unpacked, err := method.Inputs.Unpack(data)
 	if err != nil {
 		return err
