@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 	"github.com/stretchr/testify/suite"
 
@@ -189,4 +190,32 @@ func (s *PrecompileTestSuite) TestLegacySubmitProposal_Removed() {
 	reason, uErr := abi.UnpackRevert(res.Ret)
 	s.Require().NoError(uErr)
 	s.Require().Contains(reason, "no method with id")
+}
+
+// TestTallyResult_ReadOnly votes on a proposal in its voting period, calls
+// tallyResult in a committed call and checks the stored vote is unchanged.
+func (s *PrecompileTestSuite) TestTallyResult_ReadOnly() {
+	voter := sdk.AccAddress(s.address.Bytes())
+	proposal, err := s.app.GovKeeper.SubmitProposal(s.ctx, nil, "", "title", "summary", voter, false)
+	s.Require().NoError(err)
+	s.Require().NoError(s.app.GovKeeper.ActivateVotingPeriod(s.ctx, proposal))
+
+	precompileAddr := gov.GetAddress()
+	call := func(name string, args ...interface{}) {
+		method := s.abi.Methods[name]
+		packedArgs, err := method.Inputs.Pack(args...)
+		s.Require().NoError(err)
+		input := append(append([]byte{}, method.ID...), packedArgs...)
+		stateDB := statedb.New(s.ctx, s.app.EvmKeeper, statedb.NewEmptyTxConfig())
+		res, err := s.app.EvmKeeper.CallEVMWithData(s.ctx, stateDB, s.address, &precompileAddr, input, true, false, nil)
+		s.Require().NoError(err, name)
+		s.Require().False(res.Failed(), "%s reverted: %s", name, res.VmError)
+	}
+
+	call(gov.VoteMethod, proposal.Id, uint8(1), "")
+	call(gov.TallyResultMethod, proposal.Id)
+
+	vote, err := s.app.GovKeeper.Votes.Get(s.ctx, collections.Join(proposal.Id, voter))
+	s.Require().NoError(err)
+	s.Require().Equal(voter.String(), vote.Voter)
 }
