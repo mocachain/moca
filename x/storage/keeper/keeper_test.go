@@ -3705,32 +3705,45 @@ func (s *TestSuite) TestVerifyBucketPermission_OverCapQuotaGrant() {
 	}, "CreateObject quota consumption on a pre-existing over-cap policy must not panic")
 }
 
-// Hex casing carries no meaning, so a bucket owner submitting a lowercase operator
-// address must still be recognized as the owner.
+// Hex casing carries no meaning, so a bucket owner is recognized whatever the casing
+// of the operator address it submits.
 func (s *TestSuite) TestToggleSPAsDelegatedAgent_OperatorCasingIsIgnored() {
-	owner := sample.RandAccAddress()
-	lowered := strings.ToLower(owner.String())
-	s.Require().NotEqual(owner.String(), lowered, "the sample address must contain hex letters")
+	// The canonical (checksummed, mixed case) form of a fixed address.
+	const checksummed = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
+	owner := sdk.MustAccAddressFromHex(checksummed)
+	s.Require().Equal(checksummed, owner.String())
 
-	bucketName := "casingbucket"
-	bucketID := sdkmath.NewUint(1)
-	s.storageKeeper.SetBucketInfo(s.ctx, &types.BucketInfo{
-		Id:         bucketID,
-		Owner:      owner.String(),
-		BucketName: bucketName,
-	})
-	// GetBucketInfo resolves the name through its own index, so seed that too.
-	s.ctx.KVStore(s.storeKey).Set(types.GetBucketKey(bucketName), sequence.Sequence[sdkmath.Uint]{}.EncodeSequence(bucketID))
+	for _, tc := range []struct {
+		name     string
+		operator string
+		bucketID uint64
+	}{
+		{"mixed case", checksummed, 1},
+		{"upper case", "0x" + strings.ToUpper(checksummed[2:]), 2},
+		{"lower case", strings.ToLower(checksummed), 3},
+	} {
+		s.Run(tc.name, func() {
+			bucketName := fmt.Sprintf("casingbucket%d", tc.bucketID)
+			bucketID := sdkmath.NewUint(tc.bucketID)
+			s.storageKeeper.SetBucketInfo(s.ctx, &types.BucketInfo{
+				Id:         bucketID,
+				Owner:      owner.String(),
+				BucketName: bucketName,
+			})
+			// GetBucketInfo resolves the name through its own index, so seed that too.
+			s.ctx.KVStore(s.storeKey).Set(types.GetBucketKey(bucketName), sequence.Sequence[sdkmath.Uint]{}.EncodeSequence(bucketID))
 
-	// Built directly rather than through the constructor, which takes an AccAddress
-	// and so always renders canonically: this is the shape a decoded wire message has.
-	_, err := s.msgServer.ToggleSPAsDelegatedAgent(s.ctx,
-		&types.MsgToggleSPAsDelegatedAgent{Operator: lowered, BucketName: bucketName})
-	s.Require().NoError(err)
+			// Built directly rather than through the constructor, which takes an AccAddress
+			// and so always renders canonically: this is the shape a decoded wire message has.
+			_, err := s.msgServer.ToggleSPAsDelegatedAgent(s.ctx,
+				&types.MsgToggleSPAsDelegatedAgent{Operator: tc.operator, BucketName: bucketName})
+			s.Require().NoError(err)
 
-	bucket, found := s.storageKeeper.GetBucketInfo(s.ctx, bucketName)
-	s.Require().True(found)
-	s.Require().True(bucket.SpAsDelegatedAgentDisabled)
+			bucket, found := s.storageKeeper.GetBucketInfo(s.ctx, bucketName)
+			s.Require().True(found)
+			s.Require().True(bucket.SpAsDelegatedAgentDisabled)
+		})
+	}
 }
 
 // ---------------------------------------------------------------------------
