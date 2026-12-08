@@ -9,6 +9,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 
 	cmn "github.com/cosmos/evm/precompiles/common"
+	vmstoretypes "github.com/cosmos/evm/x/vm/store/types"
 
 	"github.com/mocachain/moca/v2/utils"
 )
@@ -36,6 +37,16 @@ const (
 	ParamsMethod = "params"
 )
 
+// discardedCtx returns a context for a query; its writes are dropped when done runs.
+func discardedCtx(ctx sdk.Context) (queryCtx sdk.Context, done func()) {
+	if sms, ok := ctx.MultiStore().(vmstoretypes.SnapshotMultiStore); ok {
+		snapshot := sms.Snapshot()
+		return ctx, func() { sms.RevertToSnapshot(snapshot) }
+	}
+	queryCtx, _ = ctx.CacheContext()
+	return queryCtx, func() {}
+}
+
 // ValidatorDistributionInfo queries a validator's commission and self-delegation rewards.
 func (p Precompile) ValidatorDistributionInfo(ctx sdk.Context, method *abi.Method, args []interface{}) ([]byte, error) {
 	validatorAddr, err := hexAddressArg(args, "validator address")
@@ -43,7 +54,10 @@ func (p Precompile) ValidatorDistributionInfo(ctx sdk.Context, method *abi.Metho
 		return nil, err
 	}
 
-	res, err := p.distributionQuerier.ValidatorDistributionInfo(ctx, &distributiontypes.QueryValidatorDistributionInfoRequest{
+	queryCtx, done := discardedCtx(ctx)
+	defer done()
+
+	res, err := p.distributionQuerier.ValidatorDistributionInfo(queryCtx, &distributiontypes.QueryValidatorDistributionInfoRequest{
 		ValidatorAddress: validatorAddr.String(),
 	})
 	if err != nil {
@@ -131,7 +145,10 @@ func (p Precompile) DelegationRewards(ctx sdk.Context, method *abi.Method, args 
 		return nil, fmt.Errorf("invalid validator address: %v", args[1])
 	}
 
-	res, err := p.distributionQuerier.DelegationRewards(ctx, &distributiontypes.QueryDelegationRewardsRequest{
+	queryCtx, done := discardedCtx(ctx)
+	defer done()
+
+	res, err := p.distributionQuerier.DelegationRewards(queryCtx, &distributiontypes.QueryDelegationRewardsRequest{
 		DelegatorAddress: delegatorAddr.String(),
 		ValidatorAddress: validatorAddr.String(),
 	})
@@ -149,7 +166,10 @@ func (p Precompile) DelegationTotalRewards(ctx sdk.Context, method *abi.Method, 
 		return nil, err
 	}
 
-	res, err := p.distributionQuerier.DelegationTotalRewards(ctx, &distributiontypes.QueryDelegationTotalRewardsRequest{
+	queryCtx, done := discardedCtx(ctx)
+	defer done()
+
+	res, err := p.distributionQuerier.DelegationTotalRewards(queryCtx, &distributiontypes.QueryDelegationTotalRewardsRequest{
 		DelegatorAddress: delegatorAddr.String(),
 	})
 	if err != nil {
