@@ -146,15 +146,15 @@ test_evm_block_production() {
     return 0
 }
 
-# ── Standard Ethereum precompiles 0x01-0x11 ──────────────────────────────────
+# ── Standard Ethereum precompiles 0x01-0x11 and 0x100 ────────────────────────
 # cosmos/evm resolves every callee through the app's static precompile map, and
 # moca fills that map by hand (app.go mocaStaticPrecompiles). A wiring slip there
 # takes ecrecover, sha256, modexp, KZG and BLS away from every contract on the
 # chain while transfers and ERC20 calls stay green. The in-process unit test
 # covers the map; this drives the live node: eth_call each standard address with
 # go-ethereum's own known-answer vectors and require the exact return data,
-# including the fork-gated Cancun (0x0a) and Prague (0x0b-0x11) entries. Every
-# vector runs so one failure report names all broken addresses.
+# including the fork-gated Cancun (0x0a), Prague (0x0b-0x11) and Osaka (0x100)
+# entries. Every vector runs so one failure report names all broken addresses.
 test_evm_standard_precompiles() {
     local addr src input expected actual err full_addr i attempt missing fail=0
     local seen=() errf
@@ -189,9 +189,9 @@ test_evm_standard_precompiles() {
     done < "$PRECOMPILE_VECTORS"
     rm -f "$errf"
 
-    # A truncated vectors file must not pass silently: 0x01..0x11 all need a row.
+    # A truncated vectors file must not pass silently: 0x01..0x11 and 0x100 all need a row.
     missing=""
-    for ((i = 1; i <= 17; i++)); do
+    for i in $(seq 1 17) 256; do
         [ -n "${seen[$i]:-}" ] || missing="${missing} $(printf '0x%02x' "$i")"
     done
     if [ -n "$missing" ]; then
@@ -617,6 +617,25 @@ test_evm_tx_indexer() {
     return 0
 }
 
+# A trace request names a built-in tracer. Tracer source in the request is refused
+# unless the node sets json-rpc.enable-custom-js-tracers, which Kind nodes do not.
+test_evm_trace_tracers() {
+    local call='{"to":"0x0000000000000000000000000000000000000004","data":"0x00"}'
+    local resp
+    resp=$(evm_rpc_call "debug_traceCall" "[${call},\"latest\",{\"tracer\":\"callTracer\"}]") || {
+        log_error "debug_traceCall with callTracer failed"
+        return 1
+    }
+    assert_eq "$(echo "$resp" | jq -r '.result.output // empty')" "0x00" "callTracer output" || return 1
+
+    resp=$(evm_rpc_call "debug_traceCall" "[${call},\"latest\",{\"tracer\":\"{step:function(){},fault:function(){},result:function(){return 1;}}\"}]") || true
+    echo "$resp" | jq -e '(.error.message // "") | contains("custom JavaScript tracer code is not allowed")' >/dev/null 2>&1 || {
+        log_error "tracer source in the request was not refused: $(echo "$resp" | head -c 300)"
+        return 1
+    }
+    return 0
+}
+
 test_validator_balances() {
     local validators_json op amoca
     validators_json=$(exec_mocad query staking validators \
@@ -663,11 +682,12 @@ fw_run_test "CometBFT /status" test_cometbft_status
 fw_run_test "CometBFT /health" test_cometbft_health
 fw_run_test "EVM eth_blockNumber JSON-RPC 2.0" test_evm_jsonrpc
 fw_run_test "EVM block timestamp freshness + monotonic height" test_evm_block_production
-fw_run_test "EVM standard precompiles 0x01-0x11 known-answer calls" test_evm_standard_precompiles
+fw_run_test "EVM standard precompiles 0x01-0x11 and 0x100 known-answer calls" test_evm_standard_precompiles
 fw_run_test "EVM TestERC20 deploy + transfer" test_evm_erc20
 fw_run_test "EVM log subscription + getFilterChanges rehydration" test_evm_log_subscription
 fw_run_test "EVM eth_subscribe(logs) WebSocket transport" test_evm_ws_log_subscription
 fw_run_test "EVM tx indexer (cosmos/evm KV indexer)" test_evm_tx_indexer
+fw_run_test "EVM debug_traceCall: built-in tracer, tracer source refused" test_evm_trace_tracers
 fw_run_test "Validator operator bank balances" test_validator_balances
 fw_run_test "Staking validators list + monikers" test_validator_info
 

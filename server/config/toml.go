@@ -102,6 +102,11 @@ metrics-address = "{{ .JSONRPC.MetricsAddress }}"
 # publicly exposed nodes.
 enable-profiling = {{ .JSONRPC.EnableProfiling }}
 
+# EnableCustomJSTracers lets trace requests (debug_trace*) supply JavaScript tracer
+# code instead of naming a built-in tracer. SHOULD NOT be enabled on publicly
+# exposed nodes.
+enable-custom-js-tracers = {{ .JSONRPC.EnableCustomJSTracers }}
+
 ###############################################################################
 ###                             TLS Configuration                           ###
 ###############################################################################
