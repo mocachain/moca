@@ -49,6 +49,7 @@ import (
 
 	"github.com/cosmos/evm/indexer"
 	ethdebug "github.com/cosmos/evm/rpc/namespaces/ethereum/debug"
+	cosmosevmserver "github.com/cosmos/evm/server"
 	servertypes "github.com/cosmos/evm/server/types"
 
 	"github.com/mocachain/moca/v2/server/config"
@@ -199,6 +200,7 @@ which accepts a path for the resulting pprof file.
 	cmd.Flags().Int(srvflags.JSONRPCMaxOpenConnections, config.DefaultMaxOpenConnections, "Sets the maximum number of simultaneous connections for the server listener")
 	cmd.Flags().Bool(srvflags.JSONRPCEnableIndexer, false, "Enable the custom tx indexer for json-rpc")
 	cmd.Flags().Bool(srvflags.JSONRPCEnableProfiling, config.DefaultEnableProfiling, "Enable the profiling endpoints in the debug JSON-RPC namespace (do NOT enable on publicly exposed nodes)")
+	cmd.Flags().Bool(srvflags.JSONRPCEnableCustomJSTracers, config.DefaultEnableCustomJSTracers, "Let trace requests supply JavaScript tracer code (do NOT enable on publicly exposed nodes)")
 	cmd.Flags().Bool(srvflags.JSONRPCAllowInsecureUnlock, config.DefaultAllowInsecureUnlock, "Allow keyring-backed account RPCs (eth_accounts, eth_sendTransaction, personal_*); public nodes should set this to false")
 	cmd.Flags().Int(srvflags.JSONRPCBatchRequestLimit, config.DefaultBatchRequestLimit, "Maximum number of calls in a single JSON-RPC batch request (0=unlimited)")
 	cmd.Flags().Int(srvflags.JSONRPCBatchResponseMaxSize, config.DefaultBatchResponseMaxSize, "Maximum size in bytes of a JSON-RPC batch response (0=unlimited)")
@@ -256,6 +258,10 @@ func startStandAlone(svrCtx *server.Context, opts StartOptions) error {
 	if err := config.ValidateBasic(); err != nil {
 		svrCtx.Logger.Error("invalid server config", "error", err.Error())
 		return err
+	}
+
+	if !config.JSONRPC.EnableCustomJSTracers {
+		cosmosevmserver.DisableCustomJSTracers()
 	}
 
 	_, err = startTelemetry(config)
@@ -349,6 +355,10 @@ func startInProcess(svrCtx *server.Context, clientCtx client.Context, opts Start
 	if err := config.ValidateBasic(); err != nil {
 		logger.Error("invalid server config", "error", err.Error())
 		return err
+	}
+
+	if !config.JSONRPC.EnableCustomJSTracers {
+		cosmosevmserver.DisableCustomJSTracers()
 	}
 
 	app := opts.AppCreator(svrCtx.Logger, db, traceWriter, svrCtx.Viper)

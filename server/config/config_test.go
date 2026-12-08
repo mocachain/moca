@@ -18,6 +18,23 @@ func TestDefaultConfig(t *testing.T) {
 	require.Empty(t, cfg.Hardforks)
 }
 
+// TestCustomJSTracersOption checks the option is off by default, rendered in
+// app.toml and read back from it.
+func TestCustomJSTracersOption(t *testing.T) {
+	require.False(t, DefaultConfig().JSONRPC.EnableCustomJSTracers)
+	require.Contains(t, DefaultConfigTemplate, "enable-custom-js-tracers = {{ .JSONRPC.EnableCustomJSTracers }}")
+
+	v := viper.New()
+	cfg, err := GetConfig(v)
+	require.NoError(t, err)
+	require.False(t, cfg.JSONRPC.EnableCustomJSTracers)
+
+	v.Set("json-rpc.enable-custom-js-tracers", true)
+	cfg, err = GetConfig(v)
+	require.NoError(t, err)
+	require.True(t, cfg.JSONRPC.EnableCustomJSTracers)
+}
+
 func TestHardforksValidation(t *testing.T) {
 	testCases := []struct {
 		name        string

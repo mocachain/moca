@@ -617,6 +617,25 @@ test_evm_tx_indexer() {
     return 0
 }
 
+# A trace request names a built-in tracer. Tracer source in the request is refused
+# unless the node sets json-rpc.enable-custom-js-tracers, which Kind nodes do not.
+test_evm_trace_tracers() {
+    local call='{"to":"0x0000000000000000000000000000000000000004","data":"0x00"}'
+    local resp
+    resp=$(evm_rpc_call "debug_traceCall" "[${call},\"latest\",{\"tracer\":\"callTracer\"}]") || {
+        log_error "debug_traceCall with callTracer failed"
+        return 1
+    }
+    assert_eq "$(echo "$resp" | jq -r '.result.output // empty')" "0x00" "callTracer output" || return 1
+
+    resp=$(evm_rpc_call "debug_traceCall" "[${call},\"latest\",{\"tracer\":\"{step:function(){},fault:function(){},result:function(){return 1;}}\"}]") || true
+    echo "$resp" | jq -e '(.error.message // "") | contains("custom JavaScript tracer code is not allowed")' >/dev/null 2>&1 || {
+        log_error "tracer source in the request was not refused: $(echo "$resp" | head -c 300)"
+        return 1
+    }
+    return 0
+}
+
 test_validator_balances() {
     local validators_json op amoca
     validators_json=$(exec_mocad query staking validators \
@@ -668,6 +687,7 @@ fw_run_test "EVM TestERC20 deploy + transfer" test_evm_erc20
 fw_run_test "EVM log subscription + getFilterChanges rehydration" test_evm_log_subscription
 fw_run_test "EVM eth_subscribe(logs) WebSocket transport" test_evm_ws_log_subscription
 fw_run_test "EVM tx indexer (cosmos/evm KV indexer)" test_evm_tx_indexer
+fw_run_test "EVM debug_traceCall: built-in tracer, tracer source refused" test_evm_trace_tracers
 fw_run_test "Validator operator bank balances" test_validator_balances
 fw_run_test "Staking validators list + monikers" test_validator_info
 

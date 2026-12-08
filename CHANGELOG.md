@@ -157,6 +157,7 @@ Ref: https://keepachangelog.com/en/1.0.0/
 
 ### Client Breaking
 
+- (server) [#631](https://github.com/mocachain/moca/pull/631) Trace requests (`debug_trace*` and the EVM gRPC trace queries) take a tracer by name only, unless the node sets the new `json-rpc.enable-custom-js-tracers` option, as in upstream cosmos/evm v0.6.6 (cosmos/evm `8b8098fa`).
 - (deps) [#587](https://github.com/mocachain/moca/pull/587) `mocad tx ... --gas auto` no longer derives the fee from the node minimum gas price (fork #423): pass `--fees` or `--gas-prices`, as upstream.
 - (storage) [#565](https://github.com/mocachain/moca/pull/565) The storage precompile's `params()` and `queryParamsByTimestamp()` return an 11-member `Params` tuple instead of 25 members, so a contract or off-chain caller compiled against the old `IStorage` ABI can no longer decode the result; rebuild it against the updated `IStorage.sol` (the selectors are unchanged)
 - (precompiles) [#630](https://github.com/mocachain/moca/pull/630) The gov precompile's `submitProposal` takes each proposal message only in the JSON form the app codec produces for it, and reverts with `invalid proposal message` otherwise.
