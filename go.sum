@@ -689,8 +689,8 @@ github.com/mitchellh/mapstructure v1.5.0 h1:jeMsZIYE/09sWLaz43PL7Gy6RuMjD2eJVyua
 github.com/mitchellh/mapstructure v1.5.0/go.mod h1:bFUtVrKA4DC2yAKiSyO/QUcy7e+RRV2QTWOzhPopBRo=
 github.com/mitchellh/pointerstructure v1.2.0 h1:O+i9nHnXS3l/9Wu7r4NrEdwA2VFTicjUEN1uBnDo34A=
 github.com/mitchellh/pointerstructure v1.2.0/go.mod h1:BRAsLI5zgXmw97Lf6s25bs8ohIXc3tViBH44KcwB2g4=
-github.com/mocachain/cosmos-evm v0.6.6-moca.0 h1:TEtK44FRTtW/gexLKd95LdvtnkCeQ5YqgEydnEUyg+I=
-github.com/mocachain/cosmos-evm v0.6.6-moca.0/go.mod h1:LeGZzpunXiTwgHHcPNEbVB/j04CFXV8muotjbKE7V9c=
+github.com/mocachain/cosmos-evm v0.6.6-moca.1 h1:vSxav0uLZeCmAFfirKUPdUa9dBE9xGdEX6/CnOEMyq0=
+github.com/mocachain/cosmos-evm v0.6.6-moca.1/go.mod h1:LeGZzpunXiTwgHHcPNEbVB/j04CFXV8muotjbKE7V9c=
 github.com/mocachain/moca-cometbft v1.3.0-rc2 h1:FiqvVtm4zWtUanC8RUjG82nzjHvkQZt9LA/Fpjp9hsg=
 github.com/mocachain/moca-cometbft v1.3.0-rc2/go.mod h1:lS0Aj2t12Iu6RU9kAPQNZeIQGxAiXGDpRN2YPZdGUUE=
 github.com/mocachain/moca-cosmos-sdk v1.4.0-rc2 h1:IVDlXNWAJrpWFUWPragQgFn2lhcusxasZAxLxIY7nwE=

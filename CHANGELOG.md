@@ -169,6 +169,7 @@ Ref: https://keepachangelog.com/en/1.0.0/
 
 ### Bug Fixes
 
+- (rpc) [#643](https://github.com/mocachain/moca/pull/643) Move the cosmos/evm fork to `v0.6.6-moca.1`: the EVM JSON-RPC reports the block proposer's account as `miner` instead of the zero address, `eth_getTransactionReceipt` answers `null` for an unknown hash at once instead of timing out, and `eth_getProof` works with `latest` and `pending`.
 - (server) [#641](https://github.com/mocachain/moca/pull/641) Shut down the JSON-RPC HTTP server when `mocad` stops, before the app is closed (cosmos/evm b0e52281).
 - (server) [#641](https://github.com/mocachain/moca/pull/641) End the EVM indexer loop and its new-block subscription when the indexer service stops, so it no longer fetches or indexes blocks during shutdown.
 - (server) [#640](https://github.com/mocachain/moca/pull/640) `mocad start` closes the application when it shuts down, which also closes `snapshots/metadata.db`, and a SIGINT/SIGTERM stop with `json-rpc.enable-indexer` on exits with code 0 again (since #639 it printed `context canceled` and the command usage and exited with code 1).

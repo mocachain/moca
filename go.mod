@@ -324,9 +324,10 @@ replace (
 	github.com/cometbft/cometbft => github.com/mocachain/moca-cometbft v1.3.0-rc2
 	// use Cosmos-SDK fork to enable Ledger functionality
 	github.com/cosmos/cosmos-sdk => github.com/mocachain/moca-cosmos-sdk v1.4.0-rc2
-	// cosmos/evm v0.6.6 plus the snapshotmulti CacheMultiStore branch fix (mocachain/cosmos-evm#5);
-	// drop once upstream releases it
-	github.com/cosmos/evm => github.com/mocachain/cosmos-evm v0.6.6-moca.0
+	// cosmos/evm v0.6.6 plus mocachain/cosmos-evm#5 (snapshotmulti CacheMultiStore branch), #6 (ValidatorAccount
+	// consensus address codec), #7 (null receipt for unmined txs) and #8 (eth_getProof block tags);
+	// drop once upstream releases them
+	github.com/cosmos/evm => github.com/mocachain/cosmos-evm v0.6.6-moca.1
 	// Security Advisory https://github.com/advisories/GHSA-h395-qcrw-5vmq
 	github.com/gin-gonic/gin => github.com/gin-gonic/gin v1.9.1
 	// use cosmos flavored protobufs
