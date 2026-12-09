@@ -134,7 +134,6 @@ func StartJSONRPC(
 		WriteTimeout:      config.JSONRPC.HTTPTimeout,
 		IdleTimeout:       config.JSONRPC.HTTPIdleTimeout,
 	}
-	httpSrvDone := make(chan struct{}, 1)
 
 	ln, err := Listen(httpSrv.Addr, config)
 	if err != nil {
@@ -163,7 +162,6 @@ func StartJSONRPC(
 			return nil
 		case err := <-errCh:
 			if err == http.ErrServerClosed {
-				close(httpSrvDone)
 				return nil
 			}
 
