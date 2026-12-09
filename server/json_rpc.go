@@ -1,12 +1,14 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/gorilla/mux"
 	"github.com/rs/cors"
+	"golang.org/x/sync/errgroup"
 
 	rpcclient "github.com/cometbft/cometbft/rpc/client"
 
@@ -25,6 +27,8 @@ import (
 	srvflags "github.com/mocachain/moca/v2/server/flags"
 )
 
+const shutdownTimeout = 200 * time.Millisecond
+
 // AppWithPendingTxStream is implemented by *app.Moca. cosmos/evm's JSON-RPC
 // server registers its pending-tx subscription stream on the app here, so that
 // newPendingTransactions fires from CheckTx via the ante TxListenerDecorator.
@@ -33,13 +37,16 @@ type AppWithPendingTxStream interface {
 }
 
 // StartJSONRPC starts the JSON-RPC server
-func StartJSONRPC(ctx *server.Context,
+func StartJSONRPC(
+	ctx context.Context,
+	srvCtx *server.Context,
 	clientCtx client.Context,
+	g *errgroup.Group,
 	config *svrconfig.AppConfig,
 	indexer servertypes.EVMTxIndexer,
 	app AppWithPendingTxStream,
-) (*http.Server, chan struct{}, error) {
-	logger := ctx.Logger.With("module", "geth")
+) (*http.Server, error) {
+	logger := srvCtx.Logger.With("module", "geth")
 
 	// cosmos/evm's rpc backend and net namespace source the EVM chain id from
 	// evm.evm-chain-id (viper). moca's flag/template default is 0: the keeper
@@ -47,9 +54,9 @@ func StartJSONRPC(ctx *server.Context,
 	// the rpc backend does not — it would run with chain id 0 and reject every
 	// eth_sendRawTransaction. Mirror the keeper: when unset, pin viper to the
 	// keeper's actual chain config so the RPC layer always matches consensus.
-	if ctx.Viper.GetUint64(srvflags.EVMChainID) == 0 {
+	if srvCtx.Viper.GetUint64(srvflags.EVMChainID) == 0 {
 		if ethCfg := evmtypes.GetEthChainConfig(); ethCfg != nil && ethCfg.ChainID != nil {
-			ctx.Viper.Set(srvflags.EVMChainID, ethCfg.ChainID.Uint64())
+			srvCtx.Viper.Set(srvflags.EVMChainID, ethCfg.ChainID.Uint64())
 		}
 	}
 
@@ -57,9 +64,9 @@ func StartJSONRPC(ctx *server.Context,
 	// populated from the same viper instance moca's AppConfig reads
 	// (mapstructure keys align). The backend independently re-reads the EVM
 	// chain-id from viper (evm.evm-chain-id), matching the keeper.
-	cevmCfg, err := serverconfig.GetConfig(ctx.Viper)
+	cevmCfg, err := serverconfig.GetConfig(srvCtx.Viper)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	// The in-process CometBFT client (local.New(tmNode)) implements EventsClient.
@@ -67,7 +74,7 @@ func StartJSONRPC(ctx *server.Context,
 	// via the ante TxListenerDecorator wired through RegisterPendingTxListener.
 	evtClient, ok := clientCtx.Client.(rpcclient.EventsClient)
 	if !ok {
-		return nil, nil, fmt.Errorf("client %T does not implement EventsClient", clientCtx.Client)
+		return nil, fmt.Errorf("client %T does not implement EventsClient", clientCtx.Client)
 	}
 	rpcStream := stream.NewRPCStreams(evtClient, logger, clientCtx.TxConfig.TxDecoder())
 	app.RegisterPendingTxListener(rpcStream.ListenPendingTx)
@@ -85,16 +92,16 @@ func StartJSONRPC(ctx *server.Context,
 	// mempool is nil: moca does not run cosmos/evm's experimental EVM mempool.
 	// Every backend use of it is nil-guarded; pending nonce still works via
 	// CometBFT UnconfirmedTxs.
-	apis := rpc.GetRPCAPIs(ctx, clientCtx, rpcStream, allowUnprotectedTxs, indexer, rpcAPIArr, nil)
+	apis := rpc.GetRPCAPIs(srvCtx, clientCtx, rpcStream, allowUnprotectedTxs, indexer, rpcAPIArr, nil)
 
 	for _, api := range apis {
 		if err := rpcServer.RegisterName(api.Namespace, api.Service); err != nil {
-			ctx.Logger.Error(
+			srvCtx.Logger.Error(
 				"failed to register service in JSON RPC namespace",
 				"namespace", api.Namespace,
 				"service", api.Service,
 			)
-			return nil, nil, err
+			return nil, err
 		}
 	}
 
@@ -104,8 +111,8 @@ func StartJSONRPC(ctx *server.Context,
 	// the cosmos/evm services above.
 	for _, namespace := range rpcAPIArr {
 		if namespace == "personal" {
-			if err := rpcServer.RegisterName("personal", newPersonalForkAPI(ctx.Logger, clientCtx)); err != nil {
-				return nil, nil, err
+			if err := rpcServer.RegisterName("personal", newPersonalForkAPI(srvCtx.Logger, clientCtx)); err != nil {
+				return nil, err
 			}
 			break
 		}
@@ -131,38 +138,48 @@ func StartJSONRPC(ctx *server.Context,
 
 	ln, err := Listen(httpSrv.Addr, config)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
-	errCh := make(chan error)
-	go func() {
-		ctx.Logger.Info("Starting JSON-RPC server", "address", config.JSONRPC.Address)
-		if err := httpSrv.Serve(ln); err != nil {
+	g.Go(func() error {
+		srvCtx.Logger.Info("Starting JSON-RPC server", "address", config.JSONRPC.Address)
+		errCh := make(chan error)
+		go func() {
+			errCh <- httpSrv.Serve(ln)
+		}()
+
+		// Start a blocking select to wait for an indication to stop the server or that
+		// the server failed to start properly.
+		select {
+		case <-ctx.Done():
+			// The calling process canceled or closed the provided context, so we must
+			// gracefully stop the JSON-RPC server.
+			logger.Info("stopping JSON-RPC server...", "address", config.JSONRPC.Address, "timeout", shutdownTimeout)
+			ctxShutdown, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+			defer cancel()
+			if err := httpSrv.Shutdown(ctxShutdown); err != nil {
+				logger.Error("failed to shutdown JSON-RPC server", "error", err.Error())
+			}
+			return nil
+		case err := <-errCh:
 			if err == http.ErrServerClosed {
 				close(httpSrvDone)
-				return
+				return nil
 			}
 
-			ctx.Logger.Error("failed to start JSON-RPC server", "error", err.Error())
-			errCh <- err
+			srvCtx.Logger.Error("failed to start JSON-RPC server", "error", err.Error())
+			return err
 		}
-	}()
+	})
 
-	select {
-	case err := <-errCh:
-		ctx.Logger.Error("failed to boot JSON-RPC server", "error", err.Error())
-		return nil, nil, err
-	case <-time.After(svrconfig.ServerStartTime): // assume JSON RPC server started successfully
-	}
-
-	ctx.Logger.Info("Starting JSON WebSocket server", "address", config.JSONRPC.WsAddress)
+	srvCtx.Logger.Info("Starting JSON WebSocket server", "address", config.JSONRPC.WsAddress)
 
 	// moca's websockets shim (server/websockets.go): a thin copy of cosmos/evm's
 	// WS server whose only behavioral difference is that subscribeNewHeads emits
 	// the canonical CometBFT block hash (moca #232), so newHeads "hash" matches
 	// eth_getBlockByNumber. It shares rpcStream so the HTTP filter APIs and the WS
 	// subscriptions observe the same events.
-	wsSrv := NewWebsocketsServer(clientCtx, ctx.Logger, rpcStream, &cevmCfg)
+	wsSrv := NewWebsocketsServer(clientCtx, srvCtx.Logger, rpcStream, &cevmCfg)
 	wsSrv.Start()
-	return httpSrv, httpSrvDone, nil
+	return httpSrv, nil
 }

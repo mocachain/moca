@@ -133,7 +133,7 @@ func startInProcess(cfg Config, val *Validator) error {
 			return fmt.Errorf("app %T does not implement server.AppWithPendingTxStream", app)
 		}
 
-		val.jsonrpc, val.jsonrpcDone, err = server.StartJSONRPC(val.Ctx, val.ClientCtx, val.AppConfig, nil, pendingTxApp)
+		val.jsonrpc, err = server.StartJSONRPC(ctx, val.Ctx, val.ClientCtx, val.errGroup, val.AppConfig, nil, pendingTxApp)
 		if err != nil {
 			return err
 		}
