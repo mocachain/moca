@@ -7,6 +7,7 @@ import (
 	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
+	"github.com/cometbft/cometbft/libs/service"
 	rpcclient "github.com/cometbft/cometbft/rpc/client"
 	coretypes "github.com/cometbft/cometbft/rpc/core/types"
 	cmttypes "github.com/cometbft/cometbft/types"
@@ -201,5 +202,33 @@ func TestIndexerServiceClosedHeaderChannel(t *testing.T) {
 		require.NoError(t, err)
 	case <-time.After(time.Second):
 		t.Fatal("indexing loop still running after Stop returned")
+	}
+}
+
+// TestIndexerServiceStopBeforeStart checks that a Stop that reaches the service
+// before Start (a shutdown signal during node startup) still ends it: the late
+// Start returns without indexing.
+func TestIndexerServiceStopBeforeStart(t *testing.T) {
+	client := &mockRPCClient{
+		height:   1,
+		headerCh: make(chan coretypes.ResultEvent),
+	}
+	idxr := &mockIndexer{indexed: make(chan int64, 8)}
+	svc := NewEVMIndexerService(idxr, client)
+
+	require.ErrorIs(t, svc.Stop(), service.ErrNotStarted)
+
+	started := make(chan error, 1)
+	go func() { started <- svc.Start() }()
+	select {
+	case err := <-started:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("Start after Stop kept the indexing loop running")
+	}
+	select {
+	case h := <-idxr.indexed:
+		t.Fatalf("indexed height %d after Stop", h)
+	default:
 	}
 }

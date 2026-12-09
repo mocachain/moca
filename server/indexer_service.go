@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -29,8 +30,9 @@ type EVMIndexerService struct {
 	txIdxr servertypes.EVMTxIndexer
 	client rpcclient.Client
 
-	stop chan struct{} // closed by OnStop
-	done chan struct{} // closed when OnStart returns
+	stop     chan struct{} // closed by Stop
+	stopOnce sync.Once
+	done     chan struct{} // closed when OnStart returns
 }
 
 // NewEVMIndexerService returns a new service instance.
@@ -49,9 +51,14 @@ func NewEVMIndexerService(
 }
 
 // OnStart implements service.Service by subscribing for new blocks
-// and indexing them by events, until OnStop is called.
+// and indexing them by events, until Stop is called.
 func (eis *EVMIndexerService) OnStart() error {
 	defer close(eis.done)
+	select {
+	case <-eis.stop:
+		return nil
+	default:
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -98,6 +105,7 @@ func (eis *EVMIndexerService) OnStart() error {
 		for {
 			msg, ok := <-blockHeadersChan
 			if !ok {
+				eis.Logger.Error("new block header subscription closed; the EVM indexer no longer sees new blocks")
 				return
 			}
 			eventDataHeader, ok := msg.Data.(types.EventDataNewBlockHeader)
@@ -171,10 +179,15 @@ func (eis *EVMIndexerService) OnStart() error {
 	return nil
 }
 
-// OnStop implements service.Service: it ends the indexing loop and waits for
-// OnStart to return.
+// Stop ends the indexing loop. It takes effect even when the service has not
+// started yet, so a Start that runs after it returns at once.
+func (eis *EVMIndexerService) Stop() error {
+	eis.stopOnce.Do(func() { close(eis.stop) })
+	return eis.BaseService.Stop()
+}
+
+// OnStop implements service.Service: it waits for OnStart to return.
 func (eis *EVMIndexerService) OnStop() {
-	close(eis.stop)
 	select {
 	case <-eis.done:
 	case <-time.After(stopTimeout):
