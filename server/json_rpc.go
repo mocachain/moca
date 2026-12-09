@@ -143,7 +143,7 @@ func StartJSONRPC(
 
 	g.Go(func() error {
 		srvCtx.Logger.Info("Starting JSON-RPC server", "address", config.JSONRPC.Address)
-		errCh := make(chan error)
+		errCh := make(chan error, 1)
 		go func() {
 			errCh <- httpSrv.Serve(ln)
 		}()
