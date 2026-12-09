@@ -496,7 +496,7 @@ func startInProcess(svrCtx *server.Context, clientCtx client.Context, opts Start
 		defer apiSrv.Close()
 	}
 
-	clientCtx, httpSrv, httpSrvDone, err := startJSONRPCServer(svrCtx, clientCtx, g, config, genDocProvider, cfg.RPC.ListenAddress, idxer, app)
+	_, httpSrv, httpSrvDone, err := startJSONRPCServer(svrCtx, clientCtx, g, config, genDocProvider, idxer, app)
 	if httpSrv != nil {
 		defer func() {
 			shutdownCtx, cancelFn := context.WithTimeout(context.Background(), 10*time.Second)
@@ -671,7 +671,6 @@ func startAPIServer(
 // - g: An errgroup.Group to manage concurrent goroutines and error handling.
 // - config: The server configuration that specifies whether the JSON-RPC server is enabled and other settings.
 // - genDocProvider: A function that provides the Genesis document, used to retrieve the chain ID.
-// - cmtRPCAddr: The address of the CometBFT RPC server for WebSocket connections.
 // - idxer: The EVM transaction indexer for indexing transactions.
 func startJSONRPCServer(
 	svrCtx *server.Context,
@@ -679,13 +678,12 @@ func startJSONRPCServer(
 	g *errgroup.Group,
 	config config.AppConfig,
 	genDocProvider node.GenesisDocProvider,
-	cmtRPCAddr string,
 	idxer servertypes.EVMTxIndexer,
 	app types.Application,
 ) (ctx client.Context, httpSrv *http.Server, httpSrvDone chan struct{}, err error) {
 	ctx = clientCtx
 	if !config.JSONRPC.Enable {
-		return
+		return ctx, nil, nil, nil
 	}
 
 	// The pending-tx subscription stream registers itself on the app (see
@@ -706,7 +704,7 @@ func startJSONRPCServer(
 		httpSrv, httpSrvDone, err = StartJSONRPC(svrCtx, legacyevm.WrapClientContext(clientCtx), &config, idxer, pendingTxApp)
 		return err
 	})
-	return
+	return ctx, httpSrv, httpSrvDone, err
 }
 
 // GenDocProvider returns a function which returns the genesis doc from the genesis file.

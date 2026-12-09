@@ -38,6 +38,8 @@ const (
 
 	// ethSubscriptionMethod is the JSON-RPC notification method for eth_subscribe streams.
 	ethSubscriptionMethod = "eth_subscription"
+
+	jsonRPCVersion = "2.0"
 )
 
 type WebsocketsServer interface {
@@ -207,7 +209,7 @@ func (s *websocketsServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (s *websocketsServer) sendErrResponse(wsConn *wsConn, msg string) {
 	res := &ErrorResponseJSON{
-		Jsonrpc: "2.0",
+		Jsonrpc: jsonRPCVersion,
 		Error: &ErrorMessageJSON{
 			Code:    big.NewInt(-32600),
 			Message: msg,
@@ -320,7 +322,7 @@ readLoop:
 			subscriptions[subID] = unsubFn
 
 			res := &SubscriptionResponseJSON{
-				Jsonrpc: "2.0",
+				Jsonrpc: jsonRPCVersion,
 				ID:      connID,
 				Result:  subID,
 			}
@@ -349,7 +351,7 @@ readLoop:
 			}
 
 			res := &SubscriptionResponseJSON{
-				Jsonrpc: "2.0",
+				Jsonrpc: jsonRPCVersion,
 				ID:      connID,
 				Result:  ok,
 			}
@@ -462,7 +464,7 @@ func (api *pubSubAPI) subscribeNewHeads(wsConn *wsConn, subID rpc.ID) (context.C
 		for _, header := range headers {
 			// write to ws conn
 			res := &SubscriptionNotification{
-				Jsonrpc: "2.0",
+				Jsonrpc: jsonRPCVersion,
 				Method:  ethSubscriptionMethod,
 				Params: &SubscriptionResult{
 					Subscription: subID,
@@ -608,7 +610,7 @@ func (api *pubSubAPI) subscribeLogs(wsConn *wsConn, subID rpc.ID, extra interfac
 
 		for _, ethLog := range logs {
 			res := &SubscriptionNotification{
-				Jsonrpc: "2.0",
+				Jsonrpc: jsonRPCVersion,
 				Method:  ethSubscriptionMethod,
 				Params: &SubscriptionResult{
 					Subscription: subID,
@@ -641,7 +643,7 @@ func (api *pubSubAPI) subscribePendingTransactions(wsConn *wsConn, subID rpc.ID)
 		for _, hash := range items {
 			// write to ws conn
 			res := &SubscriptionNotification{
-				Jsonrpc: "2.0",
+				Jsonrpc: jsonRPCVersion,
 				Method:  ethSubscriptionMethod,
 				Params: &SubscriptionResult{
 					Subscription: subID,
