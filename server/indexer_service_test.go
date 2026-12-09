@@ -25,6 +25,7 @@ type mockRPCClient struct {
 	headerCh     chan coretypes.ResultEvent
 	failuresLeft atomic.Int64
 	attempts     atomic.Int64
+	unsubscribed atomic.Int64
 }
 
 func (m *mockRPCClient) Status(context.Context) (*coretypes.ResultStatus, error) {
@@ -35,6 +36,11 @@ func (m *mockRPCClient) Status(context.Context) (*coretypes.ResultStatus, error)
 
 func (m *mockRPCClient) Subscribe(_ context.Context, _, _ string, _ ...int) (<-chan coretypes.ResultEvent, error) {
 	return m.headerCh, nil
+}
+
+func (m *mockRPCClient) UnsubscribeAll(context.Context, string) error {
+	m.unsubscribed.Add(1)
+	return nil
 }
 
 func (m *mockRPCClient) Block(_ context.Context, height *int64) (*coretypes.ResultBlock, error) {
@@ -134,4 +140,35 @@ func TestIndexerServiceRetriesAfterFetchError(t *testing.T) {
 	// Sanity bound: catch-up failure + signaled retry + follow-up block = 3.
 	require.LessOrEqual(t, client.attempts.Load(), int64(4),
 		"fetch attempts should be bounded by wake-ups")
+}
+
+// TestIndexerServiceStopEndsLoop checks that Stop returns only after the
+// indexing loop has returned and the service has unsubscribed, so nothing
+// keeps fetching or indexing blocks while the node shuts down.
+func TestIndexerServiceStopEndsLoop(t *testing.T) {
+	client := &mockRPCClient{
+		height:   1,
+		headerCh: make(chan coretypes.ResultEvent),
+	}
+	idxr := &mockIndexer{indexed: make(chan int64, 8)}
+	svc := NewEVMIndexerService(idxr, client)
+
+	started := make(chan error, 1)
+	go func() { started <- svc.Start() }()
+
+	select {
+	case h := <-idxr.indexed:
+		require.Equal(t, int64(1), h)
+	case <-time.After(5 * time.Second):
+		t.Fatal("indexer did not index the first block")
+	}
+
+	require.NoError(t, svc.Stop())
+	select {
+	case err := <-started:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("indexing loop still running after Stop returned")
+	}
+	require.Equal(t, int64(1), client.unsubscribed.Load())
 }
