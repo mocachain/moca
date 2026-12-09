@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime/pprof"
-	"time"
 
 	"github.com/cosmos/cosmos-sdk/codec"
 	"github.com/cosmos/cosmos-sdk/crypto/keyring"
@@ -512,21 +510,18 @@ func startInProcess(svrCtx *server.Context, clientCtx client.Context, opts Start
 		defer apiSrv.Close()
 	}
 
-	clientCtx, httpSrv, httpSrvDone, err := startJSONRPCServer(svrCtx, clientCtx, g, config, genDocProvider, cfg.RPC.ListenAddress, idxer, app)
-	if httpSrv != nil {
-		defer func() {
-			shutdownCtx, cancelFn := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancelFn()
-			if err := httpSrv.Shutdown(shutdownCtx); err != nil {
-				logger.Error("HTTP server shutdown produced a warning", "error", err.Error())
-			} else {
-				logger.Info("HTTP server shut down, waiting 5 sec")
-				select {
-				case <-time.Tick(5 * time.Second):
-				case <-httpSrvDone:
-				}
-			}
-		}()
+	if config.JSONRPC.Enable {
+		// The pending-tx subscription stream registers itself on the app (see
+		// (*app.Moca).RegisterPendingTxListener); the app must expose that hook.
+		pendingTxApp, ok := app.(AppWithPendingTxStream)
+		if !ok {
+			return fmt.Errorf("app %T does not implement AppWithPendingTxStream", app)
+		}
+		// The JSON-RPC server reads the Ethereum transactions recorded before v2.0.0 too.
+		_, err = StartJSONRPC(ctx, svrCtx, legacyevm.WrapClientContext(clientCtx), g, &config, idxer, pendingTxApp)
+		if err != nil {
+			return err
+		}
 	}
 
 	// At this point it is safe to block the process if we're in query only mode as
@@ -678,51 +673,6 @@ func startAPIServer(
 		return apiSrv.Start(ctx, svrCfg)
 	})
 	return apiSrv
-}
-
-// startJSONRPCServer starts a JSON-RPC server based on the provided configuration.
-// Parameters:
-// - svrCtx: The server context containing configuration, logger, and stateful components.
-// - clientCtx: The client context, which may be updated with additional chain information.
-// - g: An errgroup.Group to manage concurrent goroutines and error handling.
-// - config: The server configuration that specifies whether the JSON-RPC server is enabled and other settings.
-// - genDocProvider: A function that provides the Genesis document, used to retrieve the chain ID.
-// - cmtRPCAddr: The address of the CometBFT RPC server for WebSocket connections.
-// - idxer: The EVM transaction indexer for indexing transactions.
-func startJSONRPCServer(
-	svrCtx *server.Context,
-	clientCtx client.Context,
-	g *errgroup.Group,
-	config config.AppConfig,
-	genDocProvider node.GenesisDocProvider,
-	cmtRPCAddr string,
-	idxer servertypes.EVMTxIndexer,
-	app types.Application,
-) (ctx client.Context, httpSrv *http.Server, httpSrvDone chan struct{}, err error) {
-	ctx = clientCtx
-	if !config.JSONRPC.Enable {
-		return
-	}
-
-	// The pending-tx subscription stream registers itself on the app (see
-	// (*app.Moca).RegisterPendingTxListener); the app must expose that hook.
-	pendingTxApp, ok := app.(AppWithPendingTxStream)
-	if !ok {
-		return ctx, httpSrv, httpSrvDone, fmt.Errorf("app %T does not implement AppWithPendingTxStream", app)
-	}
-
-	genDoc, err := genDocProvider()
-	if err != nil {
-		return ctx, httpSrv, httpSrvDone, err
-	}
-
-	ctx = clientCtx.WithChainID(genDoc.ChainID)
-	g.Go(func() error {
-		// The JSON-RPC server reads the Ethereum transactions recorded before v2.0.0 too.
-		httpSrv, httpSrvDone, err = StartJSONRPC(svrCtx, legacyevm.WrapClientContext(clientCtx), &config, idxer, pendingTxApp)
-		return err
-	})
-	return
 }
 
 // GenDocProvider returns a function which returns the genesis doc from the genesis file.

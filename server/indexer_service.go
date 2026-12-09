@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -17,6 +18,9 @@ const (
 	ServiceName = "EVMIndexerService"
 
 	NewBlockWaitTimeout = 60 * time.Second
+
+	// stopTimeout bounds how long OnStop waits for the indexing loop to return.
+	stopTimeout = 10 * time.Second
 )
 
 // EVMIndexerService indexes transactions for json-rpc service.
@@ -25,6 +29,10 @@ type EVMIndexerService struct {
 
 	txIdxr servertypes.EVMTxIndexer
 	client rpcclient.Client
+
+	stop     chan struct{} // closed by Stop
+	stopOnce sync.Once
+	done     chan struct{} // closed when OnStart returns
 }
 
 // NewEVMIndexerService returns a new service instance.
@@ -32,15 +40,35 @@ func NewEVMIndexerService(
 	txIdxr servertypes.EVMTxIndexer,
 	client rpcclient.Client,
 ) *EVMIndexerService {
-	is := &EVMIndexerService{txIdxr: txIdxr, client: client}
+	is := &EVMIndexerService{
+		txIdxr: txIdxr,
+		client: client,
+		stop:   make(chan struct{}),
+		done:   make(chan struct{}),
+	}
 	is.BaseService = *service.NewBaseService(nil, ServiceName, is)
 	return is
 }
 
 // OnStart implements service.Service by subscribing for new blocks
-// and indexing them by events.
+// and indexing them by events, until Stop is called.
 func (eis *EVMIndexerService) OnStart() error {
-	ctx := context.Background()
+	defer close(eis.done)
+	select {
+	case <-eis.stop:
+		return nil
+	default:
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-eis.stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+
 	status, err := eis.client.Status(ctx)
 	if err != nil {
 		return err
@@ -63,11 +91,27 @@ func (eis *EVMIndexerService) OnStart() error {
 	if err != nil {
 		return err
 	}
+	defer func() {
+		unsubCtx, unsubCancel := context.WithTimeout(context.Background(), time.Second)
+		defer unsubCancel()
+		if err := eis.client.UnsubscribeAll(unsubCtx, ServiceName); err != nil {
+			eis.Logger.Error("failed to unsubscribe from new block headers", "err", err)
+		}
+	}()
 
+	// Keeps draining after the loop returns: the subscription is unbuffered, so
+	// an unread event would block the event bus until the unsubscribe lands.
 	go func() {
 		for {
-			msg := <-blockHeadersChan
-			eventDataHeader := msg.Data.(types.EventDataNewBlockHeader)
+			msg, ok := <-blockHeadersChan
+			if !ok {
+				eis.Logger.Error("new block header subscription closed; the EVM indexer no longer sees new blocks")
+				return
+			}
+			eventDataHeader, ok := msg.Data.(types.EventDataNewBlockHeader)
+			if !ok {
+				continue
+			}
 			if eventDataHeader.Header.Height > latestBlock.Load() {
 				latestBlock.Store(eventDataHeader.Header.Height)
 				// notify
@@ -90,7 +134,7 @@ func (eis *EVMIndexerService) OnStart() error {
 	// blockErr indicates an error fetching an expected block or its results
 	var blockErr error
 
-	for {
+	for ctx.Err() == nil {
 		if latestBlock.Load() <= lastBlock || blockErr != nil {
 			// two cases to enter this block:
 			// 1. nothing to index (indexer is caught up). wait for signal of new block.
@@ -101,6 +145,7 @@ func (eis *EVMIndexerService) OnStart() error {
 			select {
 			case <-newBlockSignal:
 			case <-time.After(NewBlockWaitTimeout):
+			case <-ctx.Done():
 			}
 			// Clear the latched fetch error so the loop actually re-attempts
 			// the fetch after backing off. Without this (upstream cosmos/evm
@@ -109,7 +154,7 @@ func (eis *EVMIndexerService) OnStart() error {
 			blockErr = nil
 			continue
 		}
-		for i := lastBlock + 1; i <= latestBlock.Load(); i++ {
+		for i := lastBlock + 1; i <= latestBlock.Load() && ctx.Err() == nil; i++ {
 			var (
 				block       *coretypes.ResultBlock
 				blockResult *coretypes.ResultBlockResults
@@ -130,5 +175,22 @@ func (eis *EVMIndexerService) OnStart() error {
 			}
 			lastBlock = blockResult.Height
 		}
+	}
+	return nil
+}
+
+// Stop ends the indexing loop. It takes effect even when the service has not
+// started yet, so a Start that runs after it returns at once.
+func (eis *EVMIndexerService) Stop() error {
+	eis.stopOnce.Do(func() { close(eis.stop) })
+	return eis.BaseService.Stop()
+}
+
+// OnStop implements service.Service: it waits for OnStart to return.
+func (eis *EVMIndexerService) OnStop() {
+	select {
+	case <-eis.done:
+	case <-time.After(stopTimeout):
+		eis.Logger.Error("timed out waiting for the EVM indexer to stop")
 	}
 }
