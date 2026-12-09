@@ -235,9 +235,12 @@ func startStandAlone(svrCtx *server.Context, opts StartOptions) error {
 		return err
 	}
 
+	var app types.Application
 	defer func() {
-		if err := db.Close(); err != nil {
-			svrCtx.Logger.Error("error closing db", "error", err.Error())
+		if app == nil {
+			if err := db.Close(); err != nil {
+				svrCtx.Logger.Error("error closing db", "error", err.Error())
+			}
 		}
 	}()
 
@@ -247,7 +250,12 @@ func startStandAlone(svrCtx *server.Context, opts StartOptions) error {
 		return err
 	}
 
-	app := opts.AppCreator(svrCtx.Logger, db, traceWriter, svrCtx.Viper)
+	app = opts.AppCreator(svrCtx.Logger, db, traceWriter, svrCtx.Viper)
+	defer func() {
+		if err := app.Close(); err != nil {
+			svrCtx.Logger.Error("close application failed", "error", err.Error())
+		}
+	}()
 
 	config, err := config.GetConfig(svrCtx.Viper)
 	if err != nil {
@@ -333,9 +341,12 @@ func startInProcess(svrCtx *server.Context, clientCtx client.Context, opts Start
 		return err
 	}
 
+	var app types.Application
 	defer func() {
-		if err := db.Close(); err != nil {
-			svrCtx.Logger.With("error", err).Error("error closing db")
+		if app == nil {
+			if err := db.Close(); err != nil {
+				svrCtx.Logger.With("error", err).Error("error closing db")
+			}
 		}
 	}()
 
@@ -361,7 +372,12 @@ func startInProcess(svrCtx *server.Context, clientCtx client.Context, opts Start
 		cosmosevmserver.DisableCustomJSTracers()
 	}
 
-	app := opts.AppCreator(svrCtx.Logger, db, traceWriter, svrCtx.Viper)
+	app = opts.AppCreator(svrCtx.Logger, db, traceWriter, svrCtx.Viper)
+	defer func() {
+		if err := app.Close(); err != nil {
+			logger.Error("close application failed", "error", err.Error())
+		}
+	}()
 
 	nodeKey, err := p2p.LoadOrGenNodeKey(cfg.NodeKeyFile())
 	if err != nil {
@@ -462,7 +478,7 @@ func startInProcess(svrCtx *server.Context, clientCtx client.Context, opts Start
 				if err := indexerService.Stop(); err != nil {
 					logger.Error("failed to stop evm indexer service", "error", err.Error())
 				}
-				return ctx.Err()
+				return nil
 			case err := <-errCh:
 				if err != nil {
 					logger.Error("evm indexer service failed", "error", err.Error())
