@@ -172,3 +172,34 @@ func TestIndexerServiceStopEndsLoop(t *testing.T) {
 	}
 	require.Equal(t, int64(1), client.unsubscribed.Load())
 }
+
+// TestIndexerServiceClosedHeaderChannel checks that a closed new-block channel
+// ends the header reader instead of panicking on the zero event.
+func TestIndexerServiceClosedHeaderChannel(t *testing.T) {
+	client := &mockRPCClient{
+		height:   1,
+		headerCh: make(chan coretypes.ResultEvent),
+	}
+	idxr := &mockIndexer{indexed: make(chan int64, 8)}
+	svc := NewEVMIndexerService(idxr, client)
+
+	started := make(chan error, 1)
+	go func() { started <- svc.Start() }()
+
+	select {
+	case <-idxr.indexed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("indexer did not index the first block")
+	}
+
+	close(client.headerCh)
+	time.Sleep(100 * time.Millisecond)
+
+	require.NoError(t, svc.Stop())
+	select {
+	case err := <-started:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("indexing loop still running after Stop returned")
+	}
+}

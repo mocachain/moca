@@ -96,8 +96,14 @@ func (eis *EVMIndexerService) OnStart() error {
 	// an unread event would block the event bus until the unsubscribe lands.
 	go func() {
 		for {
-			msg := <-blockHeadersChan
-			eventDataHeader := msg.Data.(types.EventDataNewBlockHeader)
+			msg, ok := <-blockHeadersChan
+			if !ok {
+				return
+			}
+			eventDataHeader, ok := msg.Data.(types.EventDataNewBlockHeader)
+			if !ok {
+				continue
+			}
 			if eventDataHeader.Header.Height > latestBlock.Load() {
 				latestBlock.Store(eventDataHeader.Header.Height)
 				// notify
