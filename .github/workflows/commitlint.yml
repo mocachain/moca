@@ -12,8 +12,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
-          check-latest: true
+          node-version: 26.15.1
       - name: Print versions
         run: |
           git --version
@@ -21,9 +20,9 @@ jobs:
           npm --version
       - name: Install commitlint
         run: |
-          npm install conventional-changelog-conventionalcommits
-          npm install commitlint@latest
-          npm install @commitlint/config-conventional@latest
+          npm install conventional-changelog-conventionalcommits@10.4.1
+          npm install commitlint@21.3.0
+          npm install @commitlint/config-conventional@21.3.0
       - name: Print commitlint version
         run: npx commitlint --version
 

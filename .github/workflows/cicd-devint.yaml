@@ -13,7 +13,7 @@ concurrency:
 jobs:
   notify_to_lark:
     name: Notify to Lark
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       version_info: ${{ steps.meta.outputs.version_info }}
       commit_logs: ${{ steps.meta.outputs.commit_logs }}

@@ -22,17 +22,17 @@ on:
 
 jobs:
   deploy_to_k8s:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: "Deploy new StatefulSet"
-        uses: actions-hub/kubectl@master
+        uses: actions-hub/kubectl@e67360e0950859617686efd9b489ab2f08557d5c # v1.38.0
         env:
           KUBE_CONFIG: ${{ secrets.KUBECONFIG_DEV }}
         with:
           args: -n ${{ inputs.namespace_k8s }} rollout restart statefulset ${{ inputs.release_name }}
 
       - name: "Check StatefulSet"
-        uses: actions-hub/kubectl@master
+        uses: actions-hub/kubectl@e67360e0950859617686efd9b489ab2f08557d5c # v1.38.0
         env:
           KUBE_CONFIG: ${{ secrets.KUBECONFIG_DEV }}
         with:
