@@ -1,0 +1,6 @@
+# super-linter v4 bundles an actionlint release that predates newer
+# GitHub-hosted runner labels. List the pinned labels so the runner-label
+# check accepts them.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
