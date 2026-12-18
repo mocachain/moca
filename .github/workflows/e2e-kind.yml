@@ -29,7 +29,7 @@ jobs:
   # ── Shell helper unit tests (no cluster needed) ─────────────────────────────
   scripts-unit:
     name: E2E helper unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -40,7 +40,7 @@ jobs:
   # ── Build Docker images once, share via artifact ─────────────────────────────
   build-e2e-images:
     name: Build E2E Images
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -85,7 +85,7 @@ jobs:
   e2e-tests:
     name: "E2E: ${{ matrix.name }}"
     needs: build-e2e-images
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     strategy:
       fail-fast: false

@@ -13,13 +13,13 @@ jobs:
   # Update from: https://semgrep.dev/docs/semgrep-ci/sample-ci-configs/#github-actions [removing GH Security Dashboard]
   semgrep:
     name: Scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     container:
-      image: returntocorp/semgrep
+      image: returntocorp/semgrep:1.189.0
     if: (github.actor != 'dependabot[bot]')
     steps:
       - name: Permission issue fix
-        run: git config --global --add safe.directory $GITHUB_WORKSPACE
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@v7
       - name: Get Diff
         uses: technote-space/get-diff-action@v6.1.2

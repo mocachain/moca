@@ -10,7 +10,7 @@ permissions: read-all
 
 jobs:
   goreleaser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     environment: release
     steps:
       - uses: actions/checkout@v7

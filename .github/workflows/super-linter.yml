@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   run-lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -32,6 +32,7 @@ jobs:
         env:
           LINTER_RULES_PATH: /
           YAML_CONFIG_FILE: .yamllint
+          GITHUB_ACTIONS_CONFIG_FILE: .github/actionlint.yaml
           VALIDATE_ALL_CODEBASE: false
           # kubeval's built-in schema host (kubernetesjsonschema.dev) now serves a
           # certificate for netlify.app, so every fetch fails TLS verification and
