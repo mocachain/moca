@@ -6,8 +6,8 @@ export
 # Not exported: make would expand them, and so run `go list ./...`, for every command and $(shell) it starts.
 unexport PACKAGES_NOSIMULATION PACKAGES_UNIT TEST_PACKAGES
 
-GO_TOOLCHAIN ?= go1.26.11
-VULNCHECK_GO_TOOLCHAIN ?= go1.26.11
+GO_TOOLCHAIN ?= go1.26.12
+VULNCHECK_GO_TOOLCHAIN ?= go1.26.12
 GO := env GOTOOLCHAIN=$(GO_TOOLCHAIN) go
 
 # Configure git to use HTTPS+Token for private repositories if GITHUB_TOKEN is set
@@ -480,7 +480,7 @@ release-dry-run:
 		--rm \
 		--privileged \
 		-e CGO_ENABLED=1 \
-		-e GOTOOLCHAIN=go1.26.11 \
+		-e GOTOOLCHAIN=go1.26.12 \
 		-e REPO_OWNER=$(REPO_OWNER) \
 		-v /var/run/docker.sock:/var/run/docker.sock \
 		-v `pwd`:/go/src/$(PACKAGE_NAME) \
@@ -498,7 +498,7 @@ release:
 		--rm \
 		--privileged \
 		-e CGO_ENABLED=1 \
-		-e GOTOOLCHAIN=go1.26.11 \
+		-e GOTOOLCHAIN=go1.26.12 \
 		--env-file .release-env \
 		-v /var/run/docker.sock:/var/run/docker.sock \
 		-v `pwd`:/go/src/$(PACKAGE_NAME) \
