@@ -28,20 +28,15 @@ jobs:
           fetch-depth: 0
 
       - name: Lint Code Base
-        uses: github/super-linter@985ef206aaca4d560cb9ee2af2b42ba44adc1d55 # v4.10.0
+        uses: github/super-linter@45fc0d88288beee4701c62761281edfee85655d7 # v5.0.0
         env:
           LINTER_RULES_PATH: /
           YAML_CONFIG_FILE: .yamllint
           GITHUB_ACTIONS_CONFIG_FILE: .github/actionlint.yaml
           VALIDATE_ALL_CODEBASE: false
-          # kubeval's built-in schema host (kubernetesjsonschema.dev) now serves a
-          # certificate for netlify.app, so every fetch fails TLS verification and
-          # any manifest change fails the lint. Point at the maintained mirror
-          # instead. --ignore-missing-schemas keeps kind-config.yaml passing: it is
-          # a Kind cluster config, not a Kubernetes resource, so no schema exists.
-          KUBERNETES_KUBEVAL_OPTIONS: >-
-            --ignore-missing-schemas
-            --schema-location https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master
+          # --ignore-missing-schemas keeps kind-config.yaml passing: it is a Kind
+          # cluster config, not a Kubernetes resource, so no schema exists.
+          KUBERNETES_KUBECONFORM_OPTIONS: --ignore-missing-schemas
           MARKDOWN_CONFIG_FILE: .markdownlint.yml
           PROTOBUF_CONFIG_FILE: .protolint.yml
           VALIDATE_NATURAL_LANGUAGE: false

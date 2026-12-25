@@ -1,30 +1,51 @@
+---
 version: 2
 updates:
-- package-ecosystem: github-actions
-  directory: "/"
-  schedule:
-    interval: daily
-    time: "10:00"
-  open-pull-requests-limit: 10
-  reviewers:
-  - fedekunze
-  - khoslaventures
-  - danburck
-  labels:
-  - dependencies
-- package-ecosystem: docker
-  directory: "/"
-  schedule:
-    interval: daily
-    time: "10:00"
-  open-pull-requests-limit: 10
-  reviewers:
-  - fedekunze
-  - khoslaventures
-  - danburck
-- package-ecosystem: gomod
-  directory: "/"
-  schedule:
-    interval: daily
-    time: "10:00"
-  open-pull-requests-limit: 10
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      time: "10:00"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+      time: "10:00"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    # patch updates of the Go image only
+    ignore:
+      - dependency-name: "golang"
+        update-types: ["version-update:semver-minor"]
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: weekly
+      time: "10:00"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    # direct modules, and golang.org/x, which is mostly indirect
+    allow:
+      - dependency-type: direct
+      - dependency-name: "golang.org/x/*"
+        dependency-type: indirect
+    groups:
+      go-modules:
+        patterns:
+          - "*"
+    ignore:
+      # move with the Cosmos SDK fork
+      - dependency-name: "cosmossdk.io/*"
+      # part of the slashing state
+      - dependency-name: "github.com/bits-and-blooms/bitset"
+      # moves gjson, which the EIP-712 sign bytes are built with
+      - dependency-name: "github.com/onsi/ginkgo/v2"
