@@ -4,8 +4,7 @@ project_name: mocad
 
 before:
   hooks:
-    - go mod tidy
-    - go fmt ./...
+    - go mod download
 
 builds:
   # https://goreleaser.com/customization/build/
