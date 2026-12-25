@@ -165,11 +165,6 @@ build-docker:
 	$(DOCKER) tag ${DOCKER_IMAGE}:${DOCKER_TAG} ${DOCKER_IMAGE}:latest
 	$(DOCKER) tag ${DOCKER_IMAGE}:${DOCKER_TAG} ${DOCKER_IMAGE}:${COMMIT_HASH}
 
-
-push-docker: build-docker
-	$(DOCKER) push ${DOCKER_IMAGE}:${DOCKER_TAG}
-	$(DOCKER) push ${DOCKER_IMAGE}:latest
-
 $(MOCKS_DIR):
 	mkdir -p $(MOCKS_DIR)
 
@@ -452,7 +447,7 @@ localnet-build:
 # Start a 4-node testnet locally
 localnet-start: localnet-stop localnet-build
 	@$(DOCKER) network inspect moca-network >/dev/null 2>&1 || $(DOCKER) network create moca-network
-	$(DOCKER_COMPOSE) up -d
+	MOCA_IMAGE=${DOCKER_IMAGE}:${DOCKER_TAG} $(DOCKER_COMPOSE) up -d
 
 # Stop testnet
 localnet-stop:
@@ -520,9 +515,11 @@ release:
 build-dcf:
 	$(GO) run cmd/ci/main.go
 
+# Start the 4 nodes from the published main image, without building
 start-dc:
-	docker compose up -d
-	docker compose ps
+	@$(DOCKER) network inspect moca-network >/dev/null 2>&1 || $(DOCKER) network create moca-network
+	$(DOCKER_COMPOSE) up -d --pull always
+	$(DOCKER_COMPOSE) ps
 
 stop-dc:
 	docker compose down --volumes

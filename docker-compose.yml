@@ -1,7 +1,7 @@
 services:
   init:
     container_name: init-moca
-    image: "mocachain/moca"
+    image: "${MOCA_IMAGE:-ghcr.io/mocachain/mocad:main}"
     environment:
       MOCA_DOCKERUP_DATA_DIR: /app/.local
     networks:
@@ -22,7 +22,7 @@ services:
     depends_on:
       init:
         condition: service_healthy
-    image: "mocachain/moca"
+    image: "${MOCA_IMAGE:-ghcr.io/mocachain/mocad:main}"
     networks:
       - moca-network
     ports:
@@ -42,7 +42,7 @@ services:
     depends_on:
       init:
         condition: service_healthy
-    image: "mocachain/moca"
+    image: "${MOCA_IMAGE:-ghcr.io/mocachain/mocad:main}"
     networks:
       - moca-network
     ports:
@@ -62,7 +62,7 @@ services:
     depends_on:
       init:
         condition: service_healthy
-    image: "mocachain/moca"
+    image: "${MOCA_IMAGE:-ghcr.io/mocachain/mocad:main}"
     networks:
       - moca-network
     ports:
@@ -82,7 +82,7 @@ services:
     depends_on:
       init:
         condition: service_healthy
-    image: "mocachain/moca"
+    image: "${MOCA_IMAGE:-ghcr.io/mocachain/mocad:main}"
     networks:
       - moca-network
     ports:
