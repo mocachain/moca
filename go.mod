@@ -1,6 +1,6 @@
 module github.com/mocachain/moca/v2
 
-go 1.26.11
+go 1.26.12
 
 require (
 	cosmossdk.io/api v0.9.2
