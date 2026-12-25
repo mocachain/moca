@@ -21,6 +21,7 @@ PACKAGES_NOSIMULATION=$(shell $(GO) list ./... | grep -v '/simulation' | grep -v
 VERSION ?= $(shell echo $(shell git describe --tags --always) | sed 's/^v//')
 TMVERSION := $(shell $(GO) list -m github.com/cometbft/cometbft | sed 's:.* ::')
 COMMIT := $(shell git log -1 --format='%H')
+COMMIT_DATE := $(shell git log -1 --format='%cI')
 LEDGER_ENABLED ?= true
 BINDIR ?= $(GOPATH)/bin
 EVMOS_BINARY = mocad
@@ -83,7 +84,10 @@ ldflags = -X github.com/cosmos/cosmos-sdk/version.Name=moca \
           -X github.com/cosmos/cosmos-sdk/version.AppName=$(EVMOS_BINARY) \
           -X github.com/cosmos/cosmos-sdk/version.Version=$(VERSION) \
           -X github.com/cosmos/cosmos-sdk/version.Commit=$(COMMIT) \
-          -X github.com/cometbft/cometbft/version.TMCoreSemVer=$(TMVERSION)
+          -X github.com/cometbft/cometbft/version.TMCoreSemVer=$(TMVERSION) \
+          -X github.com/cosmos/evm/version.AppVersion=$(VERSION) \
+          -X github.com/cosmos/evm/version.GitCommit=$(COMMIT) \
+          -X github.com/cosmos/evm/version.BuildDate=$(COMMIT_DATE)
 
 # DB backend selection
 ifeq (cleveldb,$(findstring cleveldb,$(COSMOS_BUILD_OPTIONS)))
