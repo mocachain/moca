@@ -23,6 +23,7 @@ builds:
       - amd64
     flags:
       - -tags=cgo
+      - -trimpath
     ldflags:
       - -s -w -X github.com/cosmos/cosmos-sdk/version.Name=moca -X github.com/cosmos/cosmos-sdk/version.AppName=mocad -X github.com/cosmos/cosmos-sdk/version.Version={{.Version}} -X github.com/cosmos/cosmos-sdk/version.Commit={{.Commit}} -X github.com/cosmos/evm/version.AppVersion={{.Version}} -X github.com/cosmos/evm/version.GitCommit={{.Commit}} -X github.com/cosmos/evm/version.BuildDate={{.CommitDate}}
     mod_timestamp: "{{ .CommitTimestamp }}"
@@ -42,6 +43,7 @@ builds:
       - arm64
     flags:
       - -tags=cgo
+      - -trimpath
     ldflags:
       - -s -w -X github.com/cosmos/cosmos-sdk/version.Name=moca -X github.com/cosmos/cosmos-sdk/version.AppName=mocad -X github.com/cosmos/cosmos-sdk/version.Version={{.Version}} -X github.com/cosmos/cosmos-sdk/version.Commit={{.Commit}} -X github.com/cosmos/evm/version.AppVersion={{.Version}} -X github.com/cosmos/evm/version.GitCommit={{.Commit}} -X github.com/cosmos/evm/version.BuildDate={{.CommitDate}}
     mod_timestamp: "{{ .CommitTimestamp }}"
@@ -61,6 +63,7 @@ builds:
       - amd64
     flags:
       - -tags=cgo
+      - -trimpath
     ldflags:
       - -s -w -X github.com/cosmos/cosmos-sdk/version.Name=moca -X github.com/cosmos/cosmos-sdk/version.AppName=mocad -X github.com/cosmos/cosmos-sdk/version.Version={{.Version}} -X github.com/cosmos/cosmos-sdk/version.Commit={{.Commit}} -X github.com/cosmos/evm/version.AppVersion={{.Version}} -X github.com/cosmos/evm/version.GitCommit={{.Commit}} -X github.com/cosmos/evm/version.BuildDate={{.CommitDate}}
     mod_timestamp: "{{ .CommitTimestamp }}"
@@ -80,6 +83,7 @@ builds:
       - arm64
     flags:
       - -tags=cgo
+      - -trimpath
     ldflags:
       - -s -w -X github.com/cosmos/cosmos-sdk/version.Name=moca -X github.com/cosmos/cosmos-sdk/version.AppName=mocad -X github.com/cosmos/cosmos-sdk/version.Version={{.Version}} -X github.com/cosmos/cosmos-sdk/version.Commit={{.Commit}} -X github.com/cosmos/evm/version.AppVersion={{.Version}} -X github.com/cosmos/evm/version.GitCommit={{.Commit}} -X github.com/cosmos/evm/version.BuildDate={{.CommitDate}}
     mod_timestamp: "{{ .CommitTimestamp }}"
