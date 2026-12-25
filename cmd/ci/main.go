@@ -106,7 +106,7 @@ func main() {
 	config := ComposeConfig{
 		NodeSize:       4,
 		SPSize:         0,
-		Image:          "mocachain/moca",
+		Image:          "${MOCA_IMAGE:-ghcr.io/mocachain/mocad:main}",
 		DeploymentPath: "./deployment/dockerup/",
 		BasePorts: PortConfig{
 			AddressPort: 28750,
