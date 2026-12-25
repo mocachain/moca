@@ -522,7 +522,7 @@ start-dc:
 	$(DOCKER_COMPOSE) ps
 
 stop-dc:
-	docker compose down --volumes
+	$(DOCKER_COMPOSE) down --volumes
 
 .PHONY: build-dcf start-dc stop-dc
 

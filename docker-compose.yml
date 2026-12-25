@@ -13,7 +13,7 @@ services:
     command: >
       bash -c " rm -f init_done && bash localup.sh init 4 0 && bash localup.sh generate 4 0 && bash localup.sh copy_genesis && bash localup.sh persistent_peers && bash localup.sh export_validator 4 > validator.json && touch init_done && sleep infinity "
     healthcheck:
-      test: [ "CMD-SHELL", "test -f /app/scripts/init_done && echo 'OK' || exit 1" ]
+      test: ["CMD-SHELL", "test -f /app/scripts/init_done && echo 'OK' || exit 1"]
       interval: 60s
       retries: 10
     restart: "on-failure"
