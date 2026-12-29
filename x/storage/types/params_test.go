@@ -349,6 +349,7 @@ func TestParams_Validate(t *testing.T) {
 		{"discontinue deletion max zero", func(p *Params) { p.DiscontinueDeletionMax = 0 }, "discontinue deletion max must be positive"},
 		{"stale policy cleanup max zero", func(p *Params) { p.StalePolicyCleanupMax = 0 }, "max stale policy to cleanup must be positive"},
 		{"max lvg per bucket zero", func(p *Params) { p.MaxLocalVirtualGroupNumPerBucket = 0 }, "max LVG per bucket must be positive"},
+		{"max object folder depth zero", func(p *Params) { p.MaxObjectFolderDepth = 0 }, "max object folder depth must be from 2 to 64"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -371,6 +372,17 @@ func TestDefaultParams(t *testing.T) {
 	require.Equal(t, DefaultMaxBucketsPerAccount, p.MaxBucketsPerAccount)
 	require.Equal(t, DefaultDiscontinueCountingWindow, p.DiscontinueCountingWindow)
 	require.Equal(t, DefaultMaxLocalVirtualGroupNumPerBucket, p.MaxLocalVirtualGroupNumPerBucket)
+	require.Equal(t, DefaultMaxObjectFolderDepth, p.MaxObjectFolderDepth)
+}
+
+func TestValidateMaxObjectFolderDepth(t *testing.T) {
+	for val, valid := range map[interface{}]bool{
+		uint32(0): false, uint32(1): false, uint32(2): true, uint32(32): true, uint32(64): true, uint32(65): false,
+		uint64(32): false,
+	} {
+		err := validateMaxObjectFolderDepth(val)
+		require.Equal(t, valid, err == nil, "%T %v: %v", val, val, err)
+	}
 }
 
 func TestParams_String(t *testing.T) {

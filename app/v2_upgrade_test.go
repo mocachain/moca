@@ -334,6 +334,7 @@ func TestMigrateToV2_DropsMirrorRelayerFees(t *testing.T) {
 
 	params := storagemoduletypes.DefaultParams()
 	params.MaxBucketsPerAccount = 77
+	params.MaxObjectFolderDepth = 0 // not stored either
 	legacy := mocaApp.AppCodec().MustMarshal(&params)
 	for num := protowire.Number(3); num <= 65; num++ {
 		if num > 8 && num < 18 {
@@ -355,5 +356,6 @@ func TestMigrateToV2_DropsMirrorRelayerFees(t *testing.T) {
 		require.GreaterOrEqual(t, m, 0)
 		b = b[n+m:]
 	}
+	params.MaxObjectFolderDepth = storagemoduletypes.DefaultMaxObjectFolderDepth
 	require.Equal(t, params, mocaApp.StorageKeeper.GetParams(ctx))
 }

@@ -61,6 +61,8 @@ message Params {
   uint64 min_quota_update_interval = 16;
   // the max number of local virtual group per bucket
   uint32 max_local_virtual_group_num_per_bucket = 17;
+  // the max number of folders in the name of a new object, from 2 to 64
+  uint32 max_object_folder_depth = 66;
 }
 
 // VersionedParams defines the parameters for the storage module with multi version, each version store with different timestamp.

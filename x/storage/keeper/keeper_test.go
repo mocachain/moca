@@ -2397,6 +2397,50 @@ func (s *TestSuite) createObjectReadyBucket(bucketName string) (bucketInfo *type
 	return bucketInfo, sp, owner
 }
 
+// The folders in the name of a new object are limited by a param, for a create and for a copy.
+func (s *TestSuite) TestObjectFolderDepthLimit() {
+	sp, gvgFamily, privKey := s.newCopyObjectSP()
+	owner, bucket := sample.RandAccAddress(), "folder-depth-bucket"
+	s.createBucketForCopy(owner, bucket, sp, privKey, gvgFamily)
+	s.paymentKeeper.EXPECT().IsPaymentAccountOwner(gomock.Any(), gomock.Any(), gomock.Any()).Return(true).AnyTimes()
+	s.paymentKeeper.EXPECT().UpdateStreamRecordByAddr(gomock.Any(), gomock.Any()).
+		Return(&paymenttypes.StreamRecord{StaticBalance: sdkmath.NewInt(1_000_000)}, nil).AnyTimes()
+	create := func(name string) error {
+		_, err := s.storageKeeper.CreateObject(s.ctx, owner, bucket, name, 2048, types.CreateObjectOptions{
+			SourceType: types.SOURCE_TYPE_ORIGIN, Visibility: types.VISIBILITY_TYPE_PRIVATE,
+		})
+		return err
+	}
+	copyTo := func(name string) error {
+		approvalBytes, approval := s.signCopyApproval(privKey)
+		_, err := s.storageKeeper.CopyObject(s.ctx, owner, bucket, "src", bucket, name, types.CopyObjectOptions{
+			SourceType: types.SOURCE_TYPE_ORIGIN, Visibility: types.VISIBILITY_TYPE_PRIVATE,
+			PrimarySpApproval: approval, ApprovalMsgBytes: approvalBytes,
+		})
+		return err
+	}
+	name := func(folders int, file string) string { return strings.Repeat("d/", folders) + file }
+
+	s.Require().NoError(create("src"))
+	for _, limit := range []uint32{types.DefaultMaxObjectFolderDepth, 3} {
+		params := s.storageKeeper.GetParams(s.ctx)
+		params.MaxObjectFolderDepth = limit
+		s.Require().NoError(s.storageKeeper.SetParams(s.ctx, params))
+		most := int(limit)
+
+		s.Require().NoError(create(name(most, "created")))
+		s.Require().NoError(create(name(most, "")), "the last folder itself")
+		s.Require().ErrorIs(create(name(most+1, "created")), gnfderrors.ErrInvalidObjectName)
+		s.Require().ErrorIs(create(name(most+1, "")), gnfderrors.ErrInvalidObjectName)
+		s.Require().NoError(copyTo(name(most, "copied")))
+		s.Require().ErrorIs(copyTo(name(most+1, "copied")), gnfderrors.ErrInvalidObjectName)
+	}
+
+	// an object whose name is deeper than the limit can still be cancelled
+	deep := name(32, "created")
+	s.Require().NoError(s.storageKeeper.CancelCreateObject(s.ctx, owner, bucket, deep, types.CancelCreateObjectOptions{SourceType: types.SOURCE_TYPE_ORIGIN}))
+}
+
 // TestCreateObject_DelegatedDisabled covers the delegated-creation path when the
 // bucket owner has disabled SP-as-delegated-agent creation.
 func (s *TestSuite) TestCreateObject_DelegatedDisabled() {

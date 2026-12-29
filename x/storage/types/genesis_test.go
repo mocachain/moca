@@ -39,6 +39,7 @@ func TestGenesisState_Validate(t *testing.T) {
 					StalePolicyCleanupMax:            10,
 					MinQuotaUpdateInterval:           10000,
 					MaxLocalVirtualGroupNumPerBucket: 100,
+					MaxObjectFolderDepth:             64,
 				},
 			},
 			valid: true,

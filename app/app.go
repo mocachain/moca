@@ -1392,6 +1392,9 @@ func (app *Moca) migrateToV2(ctx sdk.Context) error {
 	if storageParams.DiscontinueBucketMax == math.MaxUint64 {
 		storageParams.DiscontinueBucketMax = storagemoduletypes.DefaultDiscontinueBucketMax
 	}
+	if storageParams.MaxObjectFolderDepth == 0 {
+		storageParams.MaxObjectFolderDepth = storagemoduletypes.DefaultMaxObjectFolderDepth
+	}
 	if err := app.StorageKeeper.SetParams(ctx, storageParams); err != nil {
 		return fmt.Errorf("v2 migration: set storage params: %w", err)
 	}
@@ -1434,6 +1437,10 @@ func v2StoreUpgrades() *storetypes.StoreUpgrades {
 // upgradeNameV2 is the v2.0.0 software-upgrade plan name, shared by the handler
 // registration, the store-loader guard below, and the upgrade tests.
 const upgradeNameV2 = "v2.0.0"
+
+// upgradeNameV210 is the v2.1.0 software-upgrade plan name, shared by the handler
+// registration and the upgrade tests.
+const upgradeNameV210 = "v2.1.0"
 
 // upgradeNameV150 is the v1.5.0 software-upgrade plan name, shared by the handler
 // registration and the upgrade tests.
@@ -1519,6 +1526,14 @@ func (app *Moca) setupUpgradeHandlers() {
 		// Bucket creation never checked payment-account ownership, so move any
 		// bucket still paying through the governance account to its owner.
 		if _, _, _, err := upgrades.ReassignGovernancePayerBuckets(sdkCtx, app.StorageKeeper); err != nil {
+			return fromVM, err
+		}
+		return app.mm.RunMigrations(ctx, app.configurator, fromVM)
+	})
+
+	// v2.1.0 sets the storage param max_object_folder_depth.
+	app.UpgradeKeeper.SetUpgradeHandler(upgradeNameV210, func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+		if err := upgrades.SetMaxObjectFolderDepth(sdk.UnwrapSDKContext(ctx), app.StorageKeeper); err != nil {
 			return fromVM, err
 		}
 		return app.mm.RunMigrations(ctx, app.configurator, fromVM)
