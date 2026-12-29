@@ -967,6 +967,9 @@ func (k Keeper) SealObject(
 		if opts.Checksums == nil {
 			return storagetypes.ErrObjectChecksumsMissing
 		}
+		if err := k.checkChecksumCount(ctx, opts.Checksums, objectInfo.GetLatestUpdatedTime()); err != nil {
+			return err
+		}
 		objectInfo.Checksums = opts.Checksums
 	}
 	store := ctx.KVStore(k.storeKey)
@@ -997,6 +1000,9 @@ func (k Keeper) SealObject(
 		if shadowObjectInfo.Checksums == nil {
 			if opts.Checksums == nil {
 				return storagetypes.ErrObjectChecksumsMissing
+			}
+			if err := k.checkChecksumCount(ctx, opts.Checksums, objectInfo.GetLatestUpdatedTime()); err != nil {
+				return err
 			}
 			shadowObjectInfo.Checksums = opts.Checksums
 		}

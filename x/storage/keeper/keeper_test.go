@@ -1564,6 +1564,27 @@ func (s *TestSuite) TestSealObject_ChecksumsMissing() {
 	s.Require().ErrorIs(err, types.ErrObjectChecksumsMissing)
 }
 
+// The checksums that a seal sets are one for the primary SP and one for each secondary.
+func (s *TestSuite) TestSealObject_ChecksumCount() {
+	bucketInfo, _, sealAcc := s.sealObjectPrimarySP()
+	s.seedVersionedParamsBefore(types.VersionedParams{RedundantDataChunkNum: 1, RedundantParityChunkNum: 1})
+	objectInfo := &types.ObjectInfo{
+		Id: sdkmath.NewUint(1), BucketName: bucketInfo.BucketName, ObjectName: "obj",
+		ObjectStatus: types.OBJECT_STATUS_CREATED, CreateAt: s.ctx.BlockTime().Unix(),
+	}
+	s.storageKeeper.StoreObjectInfo(s.ctx, objectInfo)
+	s.virtualGroupKeeper.EXPECT().GetGVG(gomock.Any(), uint32(99)).Return(nil, false)
+
+	for count, want := range map[int]error{
+		0: gnfderrors.ErrInvalidChecksum, 2: gnfderrors.ErrInvalidChecksum, 4: gnfderrors.ErrInvalidChecksum,
+		3: virtualgroupmoduletypes.ErrGVGNotExist,
+	} {
+		err := s.storageKeeper.SealObject(s.ctx, sealAcc, bucketInfo.BucketName, objectInfo.ObjectName,
+			keeper.SealObjectOptions{GlobalVirtualGroupID: 99, Checksums: make([][]byte, count)})
+		s.Require().ErrorIs(err, want, "%d checksums", count)
+	}
+}
+
 func (s *TestSuite) TestSealObject_AlreadySealed() {
 	bucketInfo, _, sealAcc := s.sealObjectPrimarySP()
 	objectInfo := &types.ObjectInfo{
@@ -1720,6 +1741,15 @@ func (s *TestSuite) resealAfterUpdate(oldSize uint64) {
 	opts := keeper.SealObjectOptions{
 		GlobalVirtualGroupID: gvgID, SecondarySpBlsSignatures: s.blsSignSealDoc(secondaryPriv, doc), Checksums: newChecksums,
 	}
+
+	// an update without checksums takes them from the seal, in the number that its group needs
+	delegated := *shadow
+	delegated.Checksums = nil
+	cacheCtx, _ := s.ctx.CacheContext()
+	cacheCtx.KVStore(s.storeKey).Set(types.GetShadowObjectKey(bucketInfo.BucketName, objectInfo.ObjectName), s.cdc.MustMarshal(&delegated))
+	tooMany := opts
+	tooMany.Checksums = [][]byte{sample.Checksum(), sample.Checksum(), sample.Checksum()}
+	s.Require().ErrorIs(s.storageKeeper.SealObject(cacheCtx, sealAcc, bucketInfo.BucketName, objectInfo.ObjectName, tooMany), gnfderrors.ErrInvalidChecksum)
 
 	err = s.storageKeeper.SealObject(s.ctx, sealAcc, bucketInfo.BucketName, objectInfo.ObjectName, opts)
 	s.Require().NoError(err)

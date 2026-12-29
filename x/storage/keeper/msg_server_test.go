@@ -14,6 +14,7 @@ import (
 	"github.com/mocachain/moca/v2/testutil/sample"
 	types2 "github.com/mocachain/moca/v2/types"
 	"github.com/mocachain/moca/v2/types/common"
+	gnfderrors "github.com/mocachain/moca/v2/types/errors"
 	paymenttypes "github.com/mocachain/moca/v2/x/payment/types"
 	permtypes "github.com/mocachain/moca/v2/x/permission/types"
 	sptypes "github.com/mocachain/moca/v2/x/sp/types"
@@ -409,6 +410,24 @@ func (s *TestSuite) TestMsgServerDelegateCreateObject_NotFoundBucket() {
 		BucketName: "nsb-delegate-create-object-not-found-bucket", ObjectName: "obj-delegate-create-object-not-found-bucket",
 	})
 	s.Require().ErrorIs(err, types.ErrNoSuchBucket)
+}
+
+// The primary SP sends no checksums or one for itself and one for each secondary.
+func (s *TestSuite) TestMsgServerDelegated_ChecksumCount() {
+	s.seedVersionedParamsBefore(types.VersionedParams{RedundantDataChunkNum: 1, RedundantParityChunkNum: 1})
+	for count, want := range []error{types.ErrNoSuchBucket, gnfderrors.ErrInvalidChecksum, gnfderrors.ErrInvalidChecksum, types.ErrNoSuchBucket, gnfderrors.ErrInvalidChecksum} {
+		checksums := make([][]byte, count)
+		_, err := s.msgServer.DelegateCreateObject(s.ctx, &types.MsgDelegateCreateObject{
+			Operator: sample.RandAccAddress().String(), Creator: sample.RandAccAddress().String(),
+			BucketName: "nsb-delegated-checksum-count", ObjectName: "obj", ExpectChecksums: checksums,
+		})
+		s.Require().ErrorIs(err, want, "create with %d checksums", count)
+		_, err = s.msgServer.DelegateUpdateObjectContent(s.ctx, &types.MsgDelegateUpdateObjectContent{
+			Operator: sample.RandAccAddress().String(), Updater: sample.RandAccAddress().String(),
+			BucketName: "nsb-delegated-checksum-count", ObjectName: "obj", ExpectChecksums: checksums,
+		})
+		s.Require().ErrorIs(err, want, "update with %d checksums", count)
+	}
 }
 
 func (s *TestSuite) TestMsgServerDelegateCreateObject_Success() {
