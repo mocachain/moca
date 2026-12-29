@@ -243,9 +243,17 @@ func (p Precompile) HeadBucket(ctx sdk.Context, method *abi.Method, args []inter
 		Tags:                       outputTags(res.BucketInfo.Tags),
 		SpAsDelegatedAgentDisabled: res.BucketInfo.SpAsDelegatedAgentDisabled,
 	}
+	flowRateLimit := res.ExtraInfo.FlowRateLimit.BigInt()
+	// A bucket without a flow rate limit reports -1, which does not fit the uint256
+	// output. Queries return the largest uint256 for it. A transaction in a block still
+	// fails to pack it: its result is part of consensus, so it must not change outside
+	// a coordinated upgrade.
+	if ctx.IsCheckTx() && flowRateLimit.Sign() < 0 {
+		flowRateLimit = abi.MaxUint256
+	}
 	extraInfo := BucketExtraInfo{
 		IsRateLimited:   res.ExtraInfo.IsRateLimited,
-		FlowRateLimit:   res.ExtraInfo.FlowRateLimit.BigInt(),
+		FlowRateLimit:   flowRateLimit,
 		CurrentFlowRate: res.ExtraInfo.CurrentFlowRate.BigInt(),
 	}
 
