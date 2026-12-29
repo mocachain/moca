@@ -7048,6 +7048,11 @@ paths:
                     type: integer
                     format: int64
                     title: the max number of local virtual group per bucket
+                  max_object_folder_depth:
+                    type: integer
+                    format: int64
+                    title: >-
+                      the max number of folders in the name of a new object, from 2 to 64
             description: >-
               QueryParamsResponse is response type for the Query/Params RPC
               method.
@@ -7167,6 +7172,11 @@ paths:
                     type: integer
                     format: int64
                     title: the max number of local virtual group per bucket
+                  max_object_folder_depth:
+                    type: integer
+                    format: int64
+                    title: >-
+                      the max number of folders in the name of a new object, from 2 to 64
             description: >-
               QueryVersionedParamsResponse is response type for the Query/Params
               RPC method with timestamp.
@@ -42655,6 +42665,11 @@ definitions:
         type: integer
         format: int64
         title: the max number of local virtual group per bucket
+      max_object_folder_depth:
+        type: integer
+        format: int64
+        title: >-
+          the max number of folders in the name of a new object, from 2 to 64
     description: Params defines the parameters for the module.
   moca.storage.QueryBucketNFTResponse:
     type: object
@@ -43676,6 +43691,11 @@ definitions:
             type: integer
             format: int64
             title: the max number of local virtual group per bucket
+          max_object_folder_depth:
+            type: integer
+            format: int64
+            title: >-
+              the max number of folders in the name of a new object, from 2 to 64
     description: >-
       QueryVersionedParamsResponse is response type for the Query/Params RPC
       method with timestamp.
@@ -43756,6 +43776,11 @@ definitions:
             type: integer
             format: int64
             title: the max number of local virtual group per bucket
+          max_object_folder_depth:
+            type: integer
+            format: int64
+            title: >-
+              the max number of folders in the name of a new object, from 2 to 64
     description: QueryParamsResponse is response type for the Query/Params RPC method.
   moca.storage.QueryPaymentAccountBucketFlowRateLimitResponse:
     type: object

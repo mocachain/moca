@@ -3,6 +3,7 @@ package keeper
 import (
 	"encoding/binary"
 	"fmt"
+	"strings"
 
 	"cosmossdk.io/errors"
 	"cosmossdk.io/log"
@@ -711,15 +712,27 @@ func (k Keeper) IterateBucketObjects(ctx sdk.Context, bucketName string, cb func
 	}
 }
 
+// checkFolderDepth limits the folders in the name of a new object. Every "/" ends the name of a folder.
+func checkFolderDepth(params storagetypes.Params, objectName string) error {
+	if depth, limit := strings.Count(objectName, "/"), params.MaxObjectFolderDepth; depth > int(limit) {
+		return gnfderrors.ErrInvalidObjectName.Wrapf("the object name has %d folders, the maximum is %d", depth, limit)
+	}
+	return nil
+}
+
 func (k Keeper) CreateObject(
 	ctx sdk.Context, operator sdk.AccAddress, bucketName, objectName string, payloadSize uint64,
 	opts storagetypes.CreateObjectOptions,
 ) (sdkmath.Uint, error) {
 	store := ctx.KVStore(k.storeKey)
 
-	// check payload size
-	if payloadSize > k.MaxPayloadSize(ctx) {
+	// check payload size and folders
+	params := k.GetParams(ctx)
+	if payloadSize > params.MaxPayloadSize {
 		return sdkmath.ZeroUint(), storagetypes.ErrTooLargeObject
+	}
+	if err := checkFolderDepth(params, objectName); err != nil {
+		return sdkmath.ZeroUint(), err
 	}
 
 	// check bucket
@@ -1409,6 +1422,10 @@ func (k Keeper) CopyObject(
 		return sdkmath.ZeroUint(), storagetypes.ErrInvalidApproval.Wrap("primary sp approval expired")
 	}
 	if err := k.VerifySPAndSignature(ctx, dstPrimarySP, opts.ApprovalMsgBytes, opts.PrimarySpApproval.Sig, operator); err != nil {
+		return sdkmath.ZeroUint(), err
+	}
+
+	if err := checkFolderDepth(k.GetParams(ctx), dstObjectName); err != nil {
 		return sdkmath.ZeroUint(), err
 	}
 

@@ -27,11 +27,16 @@ const (
 
 	// TODO
 	DefaultMaxLocalVirtualGroupNumPerBucket uint32 = 10
+	DefaultMaxObjectFolderDepth             uint32 = 32
 
 	// Upper bounds keep a single object's size far below 2^64; the running
 	// totals these sizes are summed into are range-checked separately.
 	MaxMaxPayloadSize uint64 = 1024 * 1024 * 1024 * 1024 * 1024 // 1P
 	MaxMinChargeSize  uint64 = 1024 * 1024 * 1024 * 1024 * 1024 // 1P
+
+	// The range of MaxObjectFolderDepth
+	MinMaxObjectFolderDepth uint32 = 2
+	MaxMaxObjectFolderDepth uint32 = 64
 )
 
 var (
@@ -62,6 +67,7 @@ func NewParams(
 	stalePoliesCleanupMax uint64,
 	minUpdateQuotaInterval uint64,
 	maxLocalVirtualGroupNumPerBucket uint32,
+	maxObjectFolderDepth uint32,
 ) Params {
 	return Params{
 		VersionedParams: VersionedParams{
@@ -80,6 +86,7 @@ func NewParams(
 		StalePolicyCleanupMax:            stalePoliesCleanupMax,
 		MinQuotaUpdateInterval:           minUpdateQuotaInterval,
 		MaxLocalVirtualGroupNumPerBucket: maxLocalVirtualGroupNumPerBucket,
+		MaxObjectFolderDepth:             maxObjectFolderDepth,
 	}
 }
 
@@ -92,6 +99,7 @@ func DefaultParams() Params {
 		DefaultDiscontinueCountingWindow, DefaultDiscontinueObjectMax, DefaultDiscontinueBucketMax,
 		DefaultDiscontinueConfirmPeriod, DefaultDiscontinueDeletionMax, DefaultStalePolicyCleanupMax,
 		DefaultMinUpdateQuotaInterval, DefaultMaxLocalVirtualGroupNumPerBucket,
+		DefaultMaxObjectFolderDepth,
 	)
 }
 
@@ -137,6 +145,9 @@ func (p Params) Validate() error {
 		return err
 	}
 	if err := validateMaxLocalVirtualGroupNumPerBucket(p.MaxLocalVirtualGroupNumPerBucket); err != nil {
+		return err
+	}
+	if err := validateMaxObjectFolderDepth(p.MaxObjectFolderDepth); err != nil {
 		return err
 	}
 	return nil
@@ -350,6 +361,19 @@ func validateMaxLocalVirtualGroupNumPerBucket(i interface{}) error {
 
 	if v == 0 {
 		return fmt.Errorf("max LVG per bucket must be positive: %d", v)
+	}
+
+	return nil
+}
+
+func validateMaxObjectFolderDepth(i interface{}) error {
+	v, ok := i.(uint32)
+	if !ok {
+		return fmt.Errorf("invalid parameter type: %T", i)
+	}
+
+	if v < MinMaxObjectFolderDepth || v > MaxMaxObjectFolderDepth {
+		return fmt.Errorf("max object folder depth must be from %d to %d: %d", MinMaxObjectFolderDepth, MaxMaxObjectFolderDepth, v)
 	}
 
 	return nil
