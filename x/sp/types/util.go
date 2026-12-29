@@ -11,6 +11,9 @@ func ValidateEndpointURL(endpointURL string) error {
 	if endpointURL == "" {
 		return errors.Wrap(ErrInvalidEndpointURL, "endpoint url cannot be empty")
 	}
+	if len(endpointURL) > MaxEndpointLength {
+		return errors.Wrapf(ErrInvalidEndpointURL, "endpoint url cannot be longer than %d bytes", MaxEndpointLength)
+	}
 	url, err := url.Parse(endpointURL)
 	if err != nil {
 		return errors.Wrap(ErrInvalidEndpointURL, "endpoint url cannot be parsed")

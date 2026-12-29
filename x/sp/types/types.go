@@ -14,6 +14,8 @@ const (
 	MaxIdentityLength                     = 3000
 	MaxWebsiteLength                      = 140
 	MaxDetailsLength                      = 280
+	MaxSecurityContactLength              = 128
+	MaxEndpointLength                     = 256
 	MaintenanceRecordsGCFrequencyInBlocks = 100
 )
 
@@ -128,6 +130,10 @@ func (d *Description) EnsureLength() error {
 
 	if len(d.Details) > MaxDetailsLength {
 		return errors.Wrapf(sdkerrors.ErrInvalidRequest, "invalid details length; got: %d, max: %d", len(d.Details), MaxDetailsLength)
+	}
+
+	if len(d.SecurityContact) > MaxSecurityContactLength {
+		return errors.Wrapf(sdkerrors.ErrInvalidRequest, "invalid security contact length; got: %d, max: %d", len(d.SecurityContact), MaxSecurityContactLength)
 	}
 
 	return nil
