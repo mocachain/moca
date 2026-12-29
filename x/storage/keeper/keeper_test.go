@@ -1585,6 +1585,48 @@ func (s *TestSuite) TestSealObject_ChecksumCount() {
 	}
 }
 
+// The checksums of an update are counted by the params at the time of the update, also when the sealed version is empty,
+// has no checksums and was made with other params.
+func (s *TestSuite) TestSealObject_ChecksumCountOfUpdate() {
+	bucketInfo, objectInfo, sealAcc, gvgID, _ := s.sealObjectReadyToSeal(0)
+	now := s.ctx.BlockTime()
+	s.Require().NoError(s.storageKeeper.SetVersionedParamsWithTS(s.ctx.WithBlockTime(now.Add(-time.Minute)),
+		types.VersionedParams{RedundantDataChunkNum: 1, RedundantParityChunkNum: 1}))
+	s.Require().NoError(s.storageKeeper.SetVersionedParamsWithTS(s.ctx.WithBlockTime(now.Add(-time.Second)),
+		types.VersionedParams{RedundantDataChunkNum: 2, RedundantParityChunkNum: 1}))
+	s.virtualGroupKeeper.EXPECT().GetGVG(gomock.Any(), uint32(99)).Return(nil, false).AnyTimes()
+
+	const otherUsage = uint64(1000)
+	s.storageKeeper.SetInternalBucketInfo(s.ctx, bucketInfo.Id, &types.InternalBucketInfo{
+		PriceTime: now.Unix(), TotalChargeSize: otherUsage,
+		LocalVirtualGroups: []*types.LocalVirtualGroup{{Id: 1, GlobalVirtualGroupId: gvgID, StoredSize: otherUsage, TotalChargeSize: otherUsage}},
+	})
+	objectInfo.ObjectStatus, objectInfo.IsUpdating, objectInfo.LocalVirtualGroupId = types.OBJECT_STATUS_SEALED, true, 1
+	objectInfo.Checksums, objectInfo.CreateAt = nil, now.Add(-30*time.Second).Unix()
+	s.storageKeeper.StoreObjectInfo(s.ctx, objectInfo)
+
+	for _, tt := range []struct {
+		name   string
+		update [][]byte
+		seal   [][]byte
+		want   error
+	}{
+		{"count at the time of the update", nil, make([][]byte, 4), virtualgroupmoduletypes.ErrGVGNotExist},
+		{"count at the time of the sealed version", nil, make([][]byte, 3), gnfderrors.ErrInvalidChecksum},
+		{"no checksums", nil, nil, types.ErrObjectChecksumsMissing},
+		{"checksums in the update", make([][]byte, 4), nil, virtualgroupmoduletypes.ErrGVGNotExist},
+	} {
+		s.Run(tt.name, func() {
+			ctx, _ := s.ctx.CacheContext()
+			ctx.KVStore(s.storeKey).Set(types.GetShadowObjectKey(bucketInfo.BucketName, objectInfo.ObjectName), s.cdc.MustMarshal(
+				&types.ShadowObjectInfo{Id: objectInfo.Id, Operator: bucketInfo.Owner, PayloadSize: 900, Checksums: tt.update, UpdatedAt: now.Unix(), Version: 1}))
+			err := s.storageKeeper.SealObject(ctx, sealAcc, bucketInfo.BucketName, objectInfo.ObjectName,
+				keeper.SealObjectOptions{GlobalVirtualGroupID: 99, Checksums: tt.seal})
+			s.Require().ErrorIs(err, tt.want)
+		})
+	}
+}
+
 func (s *TestSuite) TestSealObject_AlreadySealed() {
 	bucketInfo, _, sealAcc := s.sealObjectPrimarySP()
 	objectInfo := &types.ObjectInfo{
