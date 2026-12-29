@@ -1,6 +1,7 @@
 package types
 
 import (
+	stdmath "math"
 	"regexp"
 	"strings"
 	"time"
@@ -211,6 +212,9 @@ func (s *Statement) ValidateBasic(resType resource.ResourceType) error {
 			if err != nil {
 				return ErrInvalidStatement.Wrapf("GRN parse from string failed, err: %s", err)
 			}
+		}
+		if s.LimitSize.GetValue() > stdmath.MaxInt64 {
+			return ErrInvalidStatement.Wrapf("LimitSize cannot be larger than %d", int64(stdmath.MaxInt64))
 		}
 	case resource.RESOURCE_TYPE_OBJECT:
 		for _, a := range s.Actions {
