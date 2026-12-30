@@ -113,6 +113,8 @@ func TestDescription_EnsureLength(t *testing.T) {
 		{"identity too long", types.Description{Identity: longStr(types.MaxIdentityLength + 1)}, true},
 		{"website too long", types.Description{Website: longStr(types.MaxWebsiteLength + 1)}, true},
 		{"details too long", types.Description{Details: longStr(types.MaxDetailsLength + 1)}, true},
+		{"longest security contact", types.Description{SecurityContact: longStr(types.MaxSecurityContactLength)}, false},
+		{"security contact too long", types.Description{SecurityContact: longStr(types.MaxSecurityContactLength + 1)}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -963,9 +963,17 @@ func (k Keeper) SealObject(
 		return storagetypes.ErrNoSuchObject
 	}
 
-	if objectInfo.Checksums == nil {
+	isUpdate := objectInfo.IsUpdating
+	// an object might be set to OBJECT_STATUS_DISCONTINUED
+	sealsUpdate := isUpdate && objectInfo.ObjectStatus == storagetypes.OBJECT_STATUS_SEALED
+
+	// the checksums of an update are set below, together with its time
+	if objectInfo.Checksums == nil && !sealsUpdate {
 		if opts.Checksums == nil {
 			return storagetypes.ErrObjectChecksumsMissing
+		}
+		if err := k.checkChecksumCount(ctx, opts.Checksums, objectInfo.GetLatestUpdatedTime()); err != nil {
+			return err
 		}
 		objectInfo.Checksums = opts.Checksums
 	}
@@ -976,10 +984,7 @@ func (k Keeper) SealObject(
 	// A content update of an object that already holds its NFT keeps that NFT.
 	nftMinted := storagetypes.ObjectNFTMinted(objectInfo)
 
-	isUpdate := objectInfo.IsUpdating
-
-	// an object might be set to OBJECT_STATUS_DISCONTINUED
-	if isUpdate && objectInfo.ObjectStatus == storagetypes.OBJECT_STATUS_SEALED {
+	if sealsUpdate {
 		internalBucketInfo := k.MustGetInternalBucketInfo(ctx, bucketInfo.Id)
 		err := k.UnChargeObjectStoreFee(ctx, bucketInfo, internalBucketInfo, objectInfo)
 		if err != nil {
@@ -997,6 +1002,9 @@ func (k Keeper) SealObject(
 		if shadowObjectInfo.Checksums == nil {
 			if opts.Checksums == nil {
 				return storagetypes.ErrObjectChecksumsMissing
+			}
+			if err := k.checkChecksumCount(ctx, opts.Checksums, objectInfo.GetLatestUpdatedTime()); err != nil {
+				return err
 			}
 			shadowObjectInfo.Checksums = opts.Checksums
 		}

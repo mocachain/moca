@@ -6,6 +6,7 @@ import (
 	"cosmossdk.io/store/prefix"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	gnfderrors "github.com/mocachain/moca/v2/types/errors"
 	"github.com/mocachain/moca/v2/x/storage/types"
 )
 
@@ -20,6 +21,16 @@ func (k Keeper) GetExpectSecondarySPNumForECObject(ctx sdk.Context, createTime i
 		panic(fmt.Sprintf("get expect secondary sp num error, msg: %s", err))
 	}
 	return versionParams.RedundantParityChunkNum + versionParams.RedundantDataChunkNum
+}
+
+// checkChecksumCount checks that checksums holds one checksum for the primary storage provider
+// and one for each secondary of an object created or updated at the given time.
+func (k Keeper) checkChecksumCount(ctx sdk.Context, checksums [][]byte, timestamp int64) error {
+	expect := int(1 + k.GetExpectSecondarySPNumForECObject(ctx, timestamp))
+	if len(checksums) != expect {
+		return gnfderrors.ErrInvalidChecksum.Wrapf("number of checksums, expect: %d, actual: %d", expect, len(checksums))
+	}
+	return nil
 }
 
 func (k Keeper) MaxPayloadSize(ctx sdk.Context) (res uint64) {

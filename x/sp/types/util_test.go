@@ -1,6 +1,7 @@
 package types_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,6 +20,8 @@ func TestValidateEndpointURL(t *testing.T) {
 		{"fully qualified path disallowed", "http://127.0.0.1:9033/foo", true},
 		{"root path ok", "http://127.0.0.1:9033/", false},
 		{"no path ok", "http://127.0.0.1:9033", false},
+		{"longest endpoint", "http://" + strings.Repeat("a", types.MaxEndpointLength-len("http://")), false},
+		{"endpoint too long", "http://" + strings.Repeat("a", types.MaxEndpointLength-len("http://")+1), true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

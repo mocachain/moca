@@ -1,6 +1,7 @@
 package types_test
 
 import (
+	stdmath "math"
 	"testing"
 	"time"
 
@@ -816,6 +817,25 @@ func TestStatement_ValidateBasic(t *testing.T) {
 				Actions: []types.ActionType{types.ACTION_DELETE_GROUP},
 			},
 			resType: resource.RESOURCE_TYPE_OBJECT,
+			wantErr: true,
+		},
+		{
+			name: "bucket limit size at the signed 64-bit maximum",
+			s: &types.Statement{
+				Effect:    types.EFFECT_ALLOW,
+				Actions:   []types.ActionType{types.ACTION_CREATE_OBJECT},
+				LimitSize: &common.UInt64Value{Value: stdmath.MaxInt64},
+			},
+			resType: resource.RESOURCE_TYPE_BUCKET,
+		},
+		{
+			name: "bucket limit size above the signed 64-bit maximum",
+			s: &types.Statement{
+				Effect:    types.EFFECT_ALLOW,
+				Actions:   []types.ActionType{types.ACTION_CREATE_OBJECT},
+				LimitSize: &common.UInt64Value{Value: stdmath.MaxInt64 + 1},
+			},
+			resType: resource.RESOURCE_TYPE_BUCKET,
 			wantErr: true,
 		},
 		{

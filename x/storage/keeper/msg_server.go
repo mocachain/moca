@@ -10,7 +10,6 @@ import (
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 
 	types2 "github.com/mocachain/moca/v2/types"
-	gnfderrors "github.com/mocachain/moca/v2/types/errors"
 	"github.com/mocachain/moca/v2/utils"
 	permtypes "github.com/mocachain/moca/v2/x/permission/types"
 	sptypes "github.com/mocachain/moca/v2/x/sp/types"
@@ -127,10 +126,8 @@ func (k msgServer) CreateObject(goCtx context.Context, msg *types.MsgCreateObjec
 
 	ownerAcc := sdk.MustAccAddressFromHex(msg.Creator)
 
-	if len(msg.ExpectChecksums) != int(1+k.GetExpectSecondarySPNumForECObject(ctx, ctx.BlockTime().Unix())) {
-		return nil, gnfderrors.ErrInvalidChecksum.Wrapf("ExpectChecksums missing, expect: %d, actual: %d",
-			1+k.Keeper.RedundantParityChunkNum(ctx)+k.Keeper.RedundantDataChunkNum(ctx),
-			len(msg.ExpectChecksums))
+	if err := k.checkChecksumCount(ctx, msg.ExpectChecksums, ctx.BlockTime().Unix()); err != nil {
+		return nil, err
 	}
 
 	id, err := k.Keeper.CreateObject(ctx, ownerAcc, msg.BucketName, msg.ObjectName, msg.PayloadSize, types.CreateObjectOptions{
@@ -526,10 +523,8 @@ func (k msgServer) SetTag(goCtx context.Context, msg *types.MsgSetTag) (*types.M
 func (k msgServer) UpdateObjectContent(goCtx context.Context, msg *types.MsgUpdateObjectContent) (*types.MsgUpdateObjectContentResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
-	if len(msg.ExpectChecksums) != int(1+k.GetExpectSecondarySPNumForECObject(ctx, ctx.BlockTime().Unix())) {
-		return nil, gnfderrors.ErrInvalidChecksum.Wrapf("ExpectChecksums missing, expect: %d, actual: %d",
-			1+k.Keeper.RedundantParityChunkNum(ctx)+k.Keeper.RedundantDataChunkNum(ctx),
-			len(msg.ExpectChecksums))
+	if err := k.checkChecksumCount(ctx, msg.ExpectChecksums, ctx.BlockTime().Unix()); err != nil {
+		return nil, err
 	}
 	operatorAcc := sdk.MustAccAddressFromHex(msg.Operator)
 	err := k.Keeper.UpdateObjectContent(ctx, operatorAcc, msg.BucketName, msg.ObjectName, msg.PayloadSize, types.UpdateObjectOptions{
@@ -557,6 +552,11 @@ func (k msgServer) DelegateCreateObject(goCtx context.Context, msg *types.MsgDel
 	ctx := sdk.UnwrapSDKContext(goCtx)
 	operatorAddr := sdk.MustAccAddressFromHex(msg.Operator)
 	creatorAddr := sdk.MustAccAddressFromHex(msg.Creator)
+	if len(msg.ExpectChecksums) != 0 {
+		if err := k.checkChecksumCount(ctx, msg.ExpectChecksums, ctx.BlockTime().Unix()); err != nil {
+			return nil, err
+		}
+	}
 	id, err := k.Keeper.CreateObject(ctx, operatorAddr, msg.BucketName, msg.ObjectName, msg.PayloadSize, types.CreateObjectOptions{
 		SourceType:     types.SOURCE_TYPE_ORIGIN,
 		Visibility:     msg.Visibility,
@@ -578,6 +578,11 @@ func (k msgServer) DelegateUpdateObjectContent(goCtx context.Context, msg *types
 	ctx := sdk.UnwrapSDKContext(goCtx)
 	operatorAddr := sdk.MustAccAddressFromHex(msg.Operator)
 	updaterAddr := sdk.MustAccAddressFromHex(msg.Updater)
+	if len(msg.ExpectChecksums) != 0 {
+		if err := k.checkChecksumCount(ctx, msg.ExpectChecksums, ctx.BlockTime().Unix()); err != nil {
+			return nil, err
+		}
+	}
 	err := k.Keeper.UpdateObjectContent(ctx, operatorAddr, msg.BucketName, msg.ObjectName, msg.PayloadSize, types.UpdateObjectOptions{
 		ContentType: msg.ContentType,
 		Checksums:   msg.ExpectChecksums,
